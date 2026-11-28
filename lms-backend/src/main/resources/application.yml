@@ -1,0 +1,99 @@
+# 운영 기본 설정. 비밀값은 모두 환경 변수로 받는다.
+spring:
+  application:
+    name: lms-backend
+  datasource:
+    # 예) jdbc:oracle:thin:@omrdb_tp?TNS_ADMIN=/app/wallet
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      # Always Free 동시 세션 30개 제한 안에서 여유를 둔다
+      maximum-pool-size: 10
+      minimum-idle: 2
+      # 커넥션을 3초 안에 못 얻으면 503으로 빨리 돌려보낸다 (요청이 쌓여 서버 전체가 멈추지 않게)
+      connection-timeout: 3000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        default_batch_fetch_size: 100
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jackson:
+    time-zone: Asia/Seoul
+
+server:
+  forward-headers-strategy: framework
+  shutdown: graceful
+  tomcat:
+    threads:
+      max: 200
+    # 스레드가 모두 바쁠 때 기다릴 수 있는 연결 수. 넘치면 바로 거절되어 서버가 버틴다
+    accept-count: 200
+    max-connections: 8192
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+app:
+  jwt:
+    # base64 인코딩된 32바이트 이상 키 (예: openssl rand -base64 48)
+    secret: ${JWT_SECRET}
+    expiration: PT8H
+    cookie-name: ACCESS_TOKEN
+  cookie:
+    secure: true
+    # 예) .example.com  (app.example.com 과 api.example.com 이 쿠키를 공유)
+    domain: ${COOKIE_DOMAIN:}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:https://app.example.com}
+  storage:
+    provider: s3
+    bucket: ${S3_BUCKET}
+    region: ${AWS_REGION:ap-northeast-2}
+    upload-url-ttl: PT5M
+    view-url-ttl: PT5M
+    max-file-size-bytes: 10485760
+    allowed-content-types: image/jpeg,image/png,image/webp,image/heic
+    pending-ttl: PT1H
+    cleanup-interval: PT30M
+  mail:
+    provider: ses
+    from: ${MAIL_FROM}
+    region: ${AWS_REGION:ap-northeast-2}
+    frontend-url: ${FRONTEND_URL:https://app.example.com}
+    digest-cron: "0 */10 * * * *"
+  chat:
+    provider: anthropic
+    api-key: ${LLM_API_KEY:}
+    api-url: https://api.anthropic.com/v1/messages
+    model: ${LLM_MODEL:claude-haiku-5-5}
+    daily-limit: 30
+    max-input-length: 2000
+    max-tokens: 1024
+    system-prompt: >-
+      너는 학원 학생의 수학 공부를 돕는 도우미야. 답을 바로 알려 주기보다 풀이 방향을 단계별로 안내해.
+      학생의 개인정보나 다른 학생에 대한 질문에는 답하지 마.
+  rate-limit:
+    enabled: true
+    # 로그인한 사용자: 30번까지 한꺼번에, 이후 초당 10번
+    user-capacity: 30
+    user-refill-per-second: 10
+    # 로그인 전 요청은 IP 기준. 학원 와이파이는 한 IP에 학생이 몰리므로 넉넉하게 둔다
+    login-capacity: 100
+    login-refill-per-second: 2
+    signup-capacity: 40
+    signup-refill-per-second: 0.2
+    anonymous-capacity: 200
+    anonymous-refill-per-second: 100
+  bootstrap:
+    admin-login-id: ${ADMIN_LOGIN_ID:}
+    admin-password: ${ADMIN_PASSWORD:}
+    admin-name: 관리자

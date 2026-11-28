@@ -1,0 +1,14 @@
+.gradle/
+build/
+out/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# 비밀값과 지갑은 절대 커밋하지 않는다
+.env
+*.env
+!.env.example
+wallet/
+Wallet_*.zip

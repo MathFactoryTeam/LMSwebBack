@@ -1,0 +1,31 @@
+# 통합 테스트: H2 를 Oracle 호환 모드로 띄우고, 운영과 같은 Flyway 마이그레이션을 적용한다
+spring:
+  datasource:
+    url: jdbc:h2:mem:lms;MODE=Oracle;DB_CLOSE_DELAY=-1;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password: ""
+    hikari:
+      maximum-pool-size: 5
+
+app:
+  jwt:
+    # 테스트 전용 키. 운영에서는 JWT_SECRET 환경 변수로 받는다
+    secret: D+hXFG0mjxh0TvZu2U/0EW8TLZceTw4AmirgzmOoO7MmhxEna8319HNGsTNRWjYB
+  cookie:
+    secure: false
+  cors:
+    allowed-origins: http://localhost:3000
+  storage:
+    provider: memory
+    bucket: test-bucket
+    cleanup-interval: PT24H
+  mail:
+    provider: log
+    from: noreply@example.com
+    frontend-url: http://localhost:3000
+    digest-cron: "-"
+  chat:
+    provider: fake
+  bootstrap:
+    admin-login-id: admin
+    admin-password: admin-pass-1234
