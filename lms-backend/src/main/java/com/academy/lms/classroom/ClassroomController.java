@@ -5,6 +5,7 @@ import com.academy.lms.classroom.ClassroomDtos.CreateClassroomRequest;
 import com.academy.lms.classroom.ClassroomDtos.EnrollRequest;
 import com.academy.lms.classroom.ClassroomDtos.EnrollResult;
 import com.academy.lms.global.security.AuthMember;
+import com.academy.lms.classroom.ClassroomDtos.CandidatePage;
 import com.academy.lms.classroom.ClassroomDtos.StudentRow;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -52,6 +54,22 @@ public class ClassroomController {
     public EnrollResult enroll(@AuthenticationPrincipal AuthMember me, @PathVariable Long classroomId,
                                @Valid @RequestBody EnrollRequest request) {
         return classroomService.enroll(classroomId, request, me);
+    }
+
+    /** 반에 넣을 학생 고르기 (담당 선생님). query: 이름이나 아이디 일부, from: 내 다른 반 ID */
+    @GetMapping("/{classroomId}/candidates")
+    public CandidatePage candidates(@AuthenticationPrincipal AuthMember me, @PathVariable Long classroomId,
+                                    @RequestParam(required = false) String query,
+                                    @RequestParam(required = false) Long from) {
+        return classroomService.candidates(classroomId, query, from, me);
+    }
+
+    /** 학생 내보내기 (담당 선생님) */
+    @DeleteMapping("/{classroomId}/students/{studentId}")
+    public ResponseEntity<Void> removeStudent(@AuthenticationPrincipal AuthMember me, @PathVariable Long classroomId,
+                                              @PathVariable Long studentId) {
+        classroomService.removeStudent(classroomId, studentId, me);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{classroomId}/students")

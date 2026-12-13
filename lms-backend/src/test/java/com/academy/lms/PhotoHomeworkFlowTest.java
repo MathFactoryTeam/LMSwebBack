@@ -272,6 +272,110 @@ class PhotoHomeworkFlowTest {
         call(get("/api/students/" + studentId), teacher, null, status().isNotFound());
     }
 
+    /** 유튜브 강의 올리기, 학생 보기, 다른 반 학생 차단, 학생 내보내기 */
+    @Test
+    void lecturesAndRemovingStudent() throws Exception {
+        Cookie admin = login("admin", "admin-pass-1234");
+        call(post("/api/members/teachers"), admin, Map.of(
+                "loginId", "teacher5", "initialPassword", "teacher-pass-5",
+                "name", "teacher5", "email", "teacher5@example.com"), status().isCreated());
+        Cookie teacher = login("teacher5", "teacher-pass-5");
+        for (String id : List.of("lec1", "lec2")) {
+            call(post("/api/members/students"), teacher, Map.of(
+                    "loginId", id, "initialPassword", "student-pass-1", "name", id), status().isCreated());
+        }
+        long classroomId = call(post("/api/classrooms"), teacher, Map.of("name", "고2 강의반"),
+                status().isCreated()).get("id").asLong();
+        call(post("/api/classrooms/" + classroomId + "/students"), teacher,
+                Map.of("loginIds", List.of("lec1")), status().isOk());
+        Cookie inClass = login("lec1", "student-pass-1");
+        Cookie notInClass = login("lec2", "student-pass-1");
+
+        // 여러 형식의 유튜브 주소에서 같은 영상 ID를 꺼낸다
+        String lectures = "/api/classrooms/" + classroomId + "/lectures";
+        for (String url : List.of("https://youtu.be/dQw4w9WgXcQ?si=abc", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s",
+                "https://m.youtube.com/shorts/dQw4w9WgXcQ", "dQw4w9WgXcQ")) {
+            JsonNode created = call(post(lectures), teacher, Map.of("title", "1강 이차방정식", "url", url), status().isCreated());
+            assertThat(created.get("videoId").asText()).isEqualTo("dQw4w9WgXcQ");
+        }
+        // 유튜브가 아닌 주소, ID 길이가 틀린 주소는 받지 않는다
+        for (String url : List.of("https://example.com/watch?v=dQw4w9WgXcQ", "https://youtu.be/short", "javascript:alert(1)")) {
+            call(post(lectures), teacher, Map.of("title", "x", "url", url), status().isBadRequest());
+        }
+
+        // 반 학생은 보고, 다른 학생은 못 보고, 학생은 올릴 수 없다
+        JsonNode list = call(get(lectures), inClass, null, status().isOk());
+        assertThat(list).hasSize(4);
+        long lectureId = list.get(0).get("id").asLong();
+        call(get("/api/lectures/" + lectureId), inClass, null, status().isOk());
+        call(get(lectures), notInClass, null, status().isNotFound());
+        call(get("/api/lectures/" + lectureId), notInClass, null, status().isNotFound());
+        call(post(lectures), inClass, Map.of("title", "x", "url", "dQw4w9WgXcQ"), status().isNotFound());
+        call(delete("/api/lectures/" + lectureId), inClass, null, status().isNotFound());
+
+        // 선생님은 고치고 지울 수 있다
+        JsonNode updated = call(put("/api/lectures/" + lectureId), teacher,
+                Map.of("title", "1강 다시 찍음", "url", "https://youtu.be/9bZkp7q19f0"), status().isOk());
+        assertThat(updated.get("videoId").asText()).isEqualTo("9bZkp7q19f0");
+        call(delete("/api/lectures/" + lectureId), teacher, null, status().isNoContent());
+        assertThat(call(get(lectures), inClass, null, status().isOk())).hasSize(3);
+
+        // 학생 내보내기: 바로 이 반 강의를 볼 수 없다 (캐시도 비워졌는지 확인)
+        long studentId = call(get("/api/classrooms/" + classroomId + "/students"), teacher, null, status().isOk())
+                .get(0).get("id").asLong();
+        call(delete("/api/classrooms/" + classroomId + "/students/" + studentId), inClass, null, status().isNotFound());
+        call(delete("/api/classrooms/" + classroomId + "/students/" + studentId), teacher, null, status().isNoContent());
+        call(get(lectures), inClass, null, status().isNotFound());
+        assertThat(call(get("/api/classrooms"), inClass, null, status().isOk())).isEmpty();
+        assertThat(call(get("/api/classrooms/" + classroomId + "/students"), teacher, null, status().isOk())).isEmpty();
+        // 이미 나간 학생을 다시 내보내면 404, 다시 넣으면 다시 볼 수 있다
+        call(delete("/api/classrooms/" + classroomId + "/students/" + studentId), teacher, null, status().isNotFound());
+        call(post("/api/classrooms/" + classroomId + "/students"), teacher,
+                Map.of("loginIds", List.of("lec1")), status().isOk());
+        call(get(lectures), inClass, null, status().isOk());
+    }
+
+    /** 새 반에 넣을 학생 고르기: 이미 있는 학생 제외, 검색, 내 다른 반으로 거르기, 남의 반 차단 */
+    @Test
+    void pickStudentsForNewClassroom() throws Exception {
+        Cookie admin = login("admin", "admin-pass-1234");
+        for (String id : List.of("teacher6", "teacher7")) {
+            call(post("/api/members/teachers"), admin, Map.of(
+                    "loginId", id, "initialPassword", "teacher-pass-6",
+                    "name", id, "email", id + "@example.com"), status().isCreated());
+        }
+        Cookie teacher = login("teacher6", "teacher-pass-6");
+        Cookie otherTeacher = login("teacher7", "teacher-pass-6");
+        for (String[] s : List.of(new String[] {"pick1", "가나다"}, new String[] {"pick2", "라마바"}, new String[] {"pick3", "사아자"})) {
+            call(post("/api/members/students"), teacher, Map.of(
+                    "loginId", s[0], "initialPassword", "student-pass-1", "name", s[1]), status().isCreated());
+        }
+        long oldClass = call(post("/api/classrooms"), teacher, Map.of("name", "고3 기존반"), status().isCreated()).get("id").asLong();
+        call(post("/api/classrooms/" + oldClass + "/students"), teacher, Map.of("loginIds", List.of("pick1", "pick2")), status().isOk());
+        long newClass = call(post("/api/classrooms"), teacher, Map.of("name", "고3 새반"), status().isCreated()).get("id").asLong();
+        call(post("/api/classrooms/" + newClass + "/students"), teacher, Map.of("loginIds", List.of("pick2")), status().isOk());
+        String candidates = "/api/classrooms/" + newClass + "/candidates";
+
+        // 이름 검색: 이미 새 반에 있는 pick2 는 나오지 않는다
+        JsonNode byName = call(get(candidates + "?query=가나"), teacher, null, status().isOk());
+        assertThat(byName.get("items")).hasSize(1);
+        assertThat(byName.get("items").get(0).get("loginId").asText()).isEqualTo("pick1");
+        assertThat(byName.get("items").get(0).get("myClassroomNames").get(0).asText()).isEqualTo("고3 기존반");
+        JsonNode byId = call(get(candidates + "?query=PICK"), teacher, null, status().isOk());
+        assertThat(byId.get("items").findValuesAsText("loginId")).contains("pick1", "pick3").doesNotContain("pick2");
+
+        // 내 다른 반 학생만
+        JsonNode fromOld = call(get(candidates + "?query=pick&from=" + oldClass), teacher, null, status().isOk());
+        assertThat(fromOld.get("items").findValuesAsText("loginId")).containsExactly("pick1");
+
+        // 학생, 다른 선생님은 볼 수 없고, 남의 반을 from 으로 넣어도 404
+        Cookie student = login("pick1", "student-pass-1");
+        call(get(candidates), student, null, status().isNotFound());
+        call(get(candidates), otherTeacher, null, status().isNotFound());
+        long othersClass = call(post("/api/classrooms"), otherTeacher, Map.of("name", "남의 반"), status().isCreated()).get("id").asLong();
+        call(get(candidates + "?from=" + othersClass), teacher, null, status().isNotFound());
+    }
+
     @Test
     void requestsWithoutLoginAreRejected() throws Exception {
         mvc.perform(get("/api/classrooms")).andExpect(status().isUnauthorized());

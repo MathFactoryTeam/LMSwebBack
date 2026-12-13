@@ -67,6 +67,15 @@ docker run -d --name lms --env-file .env -v /opt/lms/wallet:/app/wallet:ro -p 12
 3. 모두 올린 뒤 `POST /api/homeworks/{id}/submission/complete` 를 호출합니다.
 4. 완료 응답에 `rejectedFileIds` 가 있으면 크기나 형식이 맞지 않아 지운 사진입니다.
 
+## 강의(유튜브)와 학생 내보내기
+
+- `GET/POST /api/classrooms/{id}/lectures`, `GET/PUT/DELETE /api/lectures/{id}`
+  - 선생님이 유튜브 주소를 붙여 넣으면 서버가 영상 ID(11자)만 꺼내 저장합니다 (`YouTubeUrls`). 유튜브가 아닌 주소는 400.
+  - 보기: 담당 선생님과 그 반 학생. 올리기, 고치기, 지우기: 담당 선생님. 권한이 없으면 404.
+  - 영상은 유튜브에 있으므로, 유튜브에서 "일부 공개"로 올려야 링크를 아는 사람만 볼 수 있습니다. 영상 ID를 아는 사람은 유튜브에서 직접 볼 수 있다는 점은 남습니다.
+- `GET /api/classrooms/{id}/candidates?query=&from=`: 반에 넣을 학생 고르기. 가입한 활성 학생 중 이 반에 없는 학생을 이름순 최대 50명 (`hasMore`). `from` 은 내 다른 반 ID로 거르기 (내 반이 아니면 404). 고른 학생은 기존 `POST /api/classrooms/{id}/students` 로 넣는다.
+- `DELETE /api/classrooms/{id}/students/{studentId}`: 학생 내보내기. 수강 등록만 지우고 계정과 제출 기록은 남깁니다.
+
 ## 휴대폰 번호와 선생님 메모
 
 - 가입할 때 휴대폰 번호가 필수입니다. 숫자만 저장하고(`01012345678`), `010-1234-5678` 처럼 하이픈을 넣어 보내도 됩니다.

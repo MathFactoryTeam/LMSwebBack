@@ -20,6 +20,14 @@ public final class ClassroomDtos {
     public record EnrollResult(int enrolledCount, List<String> alreadyEnrolled, List<String> notFound) {
     }
 
+    /** 반에 넣을 학생 고르기 한 줄. myClassroomNames: 이 선생님의 다른 반 중 이미 다니는 반 */
+    public record CandidateRow(Long id, String loginId, String name, List<String> myClassroomNames) {
+    }
+
+    /** hasMore 가 true 면 검색어를 더 좁혀 달라고 안내한다 */
+    public record CandidatePage(List<CandidateRow> items, boolean hasMore) {
+    }
+
     /** 선생님이 보는 반 학생 목록 한 줄. 누르면 /api/students/{id} 로 상세와 메모를 본다 */
     public record StudentRow(Long id, String loginId, String name, String phone) {
 
