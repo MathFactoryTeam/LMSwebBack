@@ -315,8 +315,13 @@ class PhotoHomeworkFlowTest {
 
         // 선생님은 고치고 지울 수 있다
         JsonNode updated = call(put("/api/lectures/" + lectureId), teacher,
-                Map.of("title", "1강 다시 찍음", "url", "https://youtu.be/9bZkp7q19f0"), status().isOk());
+                Map.of("title", "1강 다시 찍음", "url", "https://youtu.be/9bZkp7q19f0", "description", "  교재 12쪽  "),
+                status().isOk());
         assertThat(updated.get("videoId").asText()).isEqualTo("9bZkp7q19f0");
+        assertThat(updated.get("description").asText()).isEqualTo("교재 12쪽");
+        assertThat(updated.get("classroomName").asText()).isEqualTo("고2 강의반");
+        assertThat(call(get("/api/lectures/" + lectureId), inClass, null, status().isOk()).get("description").asText())
+                .isEqualTo("교재 12쪽");
         call(delete("/api/lectures/" + lectureId), teacher, null, status().isNoContent());
         assertThat(call(get(lectures), inClass, null, status().isOk())).hasSize(3);
 

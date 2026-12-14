@@ -14,6 +14,7 @@ public enum ErrorCode {
     SIGNUP_ALREADY_DECIDED(HttpStatus.CONFLICT, "이미 처리된 가입 요청입니다."),
     INVALID_PASSWORD(HttpStatus.BAD_REQUEST, "현재 비밀번호가 올바르지 않습니다."),
     INVALID_PHONE(HttpStatus.BAD_REQUEST, "전화번호 형식이 올바르지 않습니다. 예: 010-1234-5678"),
+    INVALID_YOUTUBE_URL(HttpStatus.BAD_REQUEST, "유튜브 영상 주소를 확인해 주세요. 예: https://youtu.be/영상ID"),
     INVALID_SCHEDULE(HttpStatus.BAD_REQUEST, "공개 시각은 마감 시각보다 앞서야 합니다."),
     UNSUPPORTED_SUBMISSION_TYPE(HttpStatus.BAD_REQUEST, "아직 지원하지 않는 제출 방식입니다."),
     SUBMISSION_CLOSED(HttpStatus.CONFLICT, "마감된 숙제입니다."),

@@ -1,0 +1,7 @@
+.env
+*.env
+secrets/
+wallet/
+Wallet_*.zip
+.gradle/
+build/

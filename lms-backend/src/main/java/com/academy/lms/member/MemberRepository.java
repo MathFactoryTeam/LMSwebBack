@@ -21,11 +21,12 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     /**
      * 반에 넣을 학생 고르기: 활성 학생 중 이 반에 아직 없는 학생.
      * pattern 은 소문자 '%검색어%' (검색어가 없으면 '%'). fromClassroomId 가 있으면 그 반 학생만.
+     * escape 를 적지 않으면 Hibernate 가 escape '' 를 붙이는데, Oracle 에서 '' 는 NULL 이라 아무것도 찾지 못한다.
      */
     @Query("""
             select m from Member m
             where m.role = :role and m.active = true
-              and (lower(m.name) like :pattern or lower(m.loginId) like :pattern)
+              and (lower(m.name) like :pattern escape '\\' or lower(m.loginId) like :pattern escape '\\')
               and not exists (select 1 from Enrollment e where e.student = m and e.classroom.id = :classroomId)
               and (:fromClassroomId is null
                    or exists (select 1 from Enrollment f where f.student = m and f.classroom.id = :fromClassroomId))

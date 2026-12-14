@@ -12,3 +12,7 @@ out/
 !.env.example
 wallet/
 Wallet_*.zip
+
+# 액세스 키 .csv 같은 비밀 파일 보관용 (안내 파일만 커밋)
+secrets/*
+!secrets/README.md
