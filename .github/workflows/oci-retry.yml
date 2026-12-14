@@ -1,0 +1,78 @@
+# OCI 무료 Ampere 서버(lms-api) 생성 재시도.
+# 10분마다 실행되고, 한 번 실행에 약 9분 동안 시도한다.
+# 서버가 생기면(또는 이미 있으면) 이슈를 남기고 이 워크플로를 스스로 끈다.
+# 필요한 Secrets: OCI_KEY (API 비밀 키 PEM), OCI_ENV (OCI_USER/OCI_TENANCY/OCI_FP/SSH_PUB 줄)
+name: oci-retry
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+  issues: write
+concurrency:
+  group: oci-retry
+  cancel-in-progress: false
+jobs:
+  launch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: OCI CLI 설치
+        run: pip install -q oci-cli
+      - name: OCI 설정
+        env:
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+          OCI_ENV: ${{ secrets.OCI_ENV }}
+        run: |
+          mkdir -p ~/.oci && cd ~/.oci
+          printf '%s\n' "$OCI_KEY" > key.pem && chmod 600 key.pem
+          printf '%s\n' "$OCI_ENV" | tr -d '\r' > env
+          . ./env
+          printf '%s\n' "$SSH_PUB" > ssh.pub
+          cat > config <<CFG
+          [DEFAULT]
+          user=$OCI_USER
+          fingerprint=$OCI_FP
+          tenancy=$OCI_TENANCY
+          region=ap-singapore-1
+          key_file=$HOME/.oci/key.pem
+          CFG
+          sed -i 's/^ *//' config
+          chmod 600 config
+      - name: 서버 생성 시도
+        id: try
+        env:
+          OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING: "True"
+          SUPPRESS_LABEL_WARNING: "True"
+        run: |
+          . ~/.oci/env
+          C=$OCI_TENANCY
+          exists() { oci compute instance list -c $C --display-name lms-api --query 'data[?"lifecycle-state"!=`TERMINATED`].id | [0]' --raw-output 2>/dev/null; }
+          if [ -n "$(exists)" ]; then echo "이미 있음"; echo "done=1" >> $GITHUB_OUTPUT; exit 0; fi
+          AD=$(oci iam availability-domain list -c $C --query 'data[0].name' --raw-output)
+          IMG=$(oci compute image list -c $C --operating-system 'Canonical Ubuntu' --operating-system-version 24.04 --shape VM.Standard.A1.Flex --sort-by TIMECREATED --sort-order DESC --query 'data[0].id' --raw-output)
+          SUB=$(oci network subnet list -c $C --display-name lms-public --query 'data[0].id' --raw-output)
+          [ -n "$IMG" ] && [ -n "$SUB" ] || { echo "준비 조회 실패"; exit 1; }
+          END=$(( $(date +%s) + 540 ))
+          while [ $(date +%s) -lt $END ]; do
+            for S in '{"ocpus":2,"memoryInGBs":12}' '{"ocpus":1,"memoryInGBs":6}'; do
+              R=$(oci --no-retry compute instance launch -c $C --availability-domain "$AD" --shape VM.Standard.A1.Flex --shape-config "$S" --image-id "$IMG" --subnet-id "$SUB" --assign-public-ip true --display-name lms-api --ssh-authorized-keys-file ~/.oci/ssh.pub --query 'data."lifecycle-state"' --raw-output 2>&1)
+              if echo "$R" | grep -q PROVISIONING; then echo "$(date +%T) 성공 $S"; echo "done=1" >> $GITHUB_OUTPUT; exit 0; fi
+              echo "$(date +%T) $S $(echo "$R" | grep -o '"code": "[^"]*"' | head -1)"
+              sleep 25
+            done
+            sleep 20
+          done
+          echo "이번 회차는 자리 없음"
+      - name: 성공 알림 + 워크플로 끄기
+        if: steps.try.outputs.done == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create -R "$GITHUB_REPOSITORY" --title "OCI 서버(lms-api) 생성 완료" --body "oci-retry 워크플로가 서버를 만들었고 스스로 꺼졌습니다. OCI 콘솔에서 공인 IP를 확인하세요." || true
+          gh workflow disable oci-retry.yml -R "$GITHUB_REPOSITORY"
