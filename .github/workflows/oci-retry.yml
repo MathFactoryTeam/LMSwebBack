@@ -50,14 +50,19 @@ jobs:
           OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING: "True"
           SUPPRESS_LABEL_WARNING: "True"
         run: |
+          set +e
           . ~/.oci/env
           C=$OCI_TENANCY
-          exists() { oci compute instance list -c $C --display-name lms-api --query 'data[?"lifecycle-state"!=`TERMINATED`].id | [0]' --raw-output 2>/dev/null; }
-          if [ -n "$(exists)" ]; then echo "이미 있음"; echo "done=1" >> $GITHUB_OUTPUT; exit 0; fi
-          AD=$(oci iam availability-domain list -c $C --query 'data[0].name' --raw-output)
-          IMG=$(oci compute image list -c $C --operating-system 'Canonical Ubuntu' --operating-system-version 24.04 --shape VM.Standard.A1.Flex --sort-by TIMECREATED --sort-order DESC --query 'data[0].id' --raw-output)
-          SUB=$(oci network subnet list -c $C --display-name lms-public --query 'data[0].id' --raw-output)
-          [ -n "$IMG" ] && [ -n "$SUB" ] || { echo "준비 조회 실패"; exit 1; }
+          echo "설정 확인: user ${#OCI_USER}자, tenancy ${#OCI_TENANCY}자, fp ${#OCI_FP}자, key $(grep -c . ~/.oci/key.pem)줄"
+          # 오류는 OCID를 가리고 첫 줄만 보여 준다
+          q() { R=$(oci "$@" --raw-output 2>&1); RC=$?; if [ $RC -ne 0 ]; then echo "오류(oci $1 $2 $3): $(echo "$R" | sed -E 's/ocid1\.[a-z0-9.]+/<ocid>/g' | grep -v '^ *$' | head -5)" >&2; return 1; fi; echo "$R"; }
+          EXIST=$(q compute instance list -c $C --display-name lms-api --query 'data[?"lifecycle-state"!=`TERMINATED`].id | [0]') || exit 1
+          if [ -n "$EXIST" ]; then echo "이미 있음"; echo "done=1" >> $GITHUB_OUTPUT; exit 0; fi
+          AD=$(q iam availability-domain list -c $C --query 'data[0].name') || exit 1
+          IMG=$(q compute image list -c $C --operating-system 'Canonical Ubuntu' --operating-system-version 24.04 --shape VM.Standard.A1.Flex --sort-by TIMECREATED --sort-order DESC --query 'data[0].id') || exit 1
+          SUB=$(q network subnet list -c $C --display-name lms-public --query 'data[0].id') || exit 1
+          echo "AD=$AD IMG=...${IMG: -6} SUB=...${SUB: -6}"
+          case "$IMG$SUB" in *ocid1*ocid1*) ;; *) echo "준비 조회 실패"; exit 1;; esac
           END=$(( $(date +%s) + 540 ))
           while [ $(date +%s) -lt $END ]; do
             for S in '{"ocpus":2,"memoryInGBs":12}' '{"ocpus":1,"memoryInGBs":6}'; do
