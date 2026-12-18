@@ -55,6 +55,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/signup-requests", "/api/signup-requests/**").hasAnyRole("TEACHER", "ADMIN")
                         .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers("/api/members/teachers").hasRole("ADMIN")
+                        // 학생 기록 말소 등 관리자 전용 기능
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/members/students").hasAnyRole("TEACHER", "ADMIN")
                         .requestMatchers("/api/chat", "/api/chat/**").hasRole("STUDENT")
                         // 학생 상세와 선생님 메모: 학생은 자기 ID로도 들어올 수 없다

@@ -34,4 +34,12 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     List<Member> findCandidates(@Param("role") Role role, @Param("pattern") String pattern,
                                 @Param("classroomId") Long classroomId, @Param("fromClassroomId") Long fromClassroomId,
                                 Pageable pageable);
+
+    /** 관리자 학생 찾기: 비활성 학생도 포함. pattern 규칙은 findCandidates 와 같다 */
+    @Query("""
+            select m from Member m
+            where m.role = :role
+              and (lower(m.name) like :pattern escape '\\' or lower(m.loginId) like :pattern escape '\\')
+            order by m.name, m.id""")
+    List<Member> searchStudents(@Param("role") Role role, @Param("pattern") String pattern, Pageable pageable);
 }

@@ -381,6 +381,94 @@ class PhotoHomeworkFlowTest {
         call(get(candidates + "?from=" + othersClass), teacher, null, status().isNotFound());
     }
 
+    /**
+     * 관리자 학생 기록 말소: 선생님은 못 하고, 확인 아이디가 맞아야 하며,
+     * 지우면 계정, 제출, 사진, 질문, 알림, 메모가 모두 사라지고 다른 학생 기록은 그대로다.
+     */
+    @Test
+    void adminErasesStudentRecords() throws Exception {
+        Cookie admin = login("admin", "admin-pass-1234");
+        call(post("/api/members/teachers"), admin, Map.of(
+                "loginId", "teacher8", "initialPassword", "teacher-pass-8",
+                "name", "teacher8", "email", "teacher8@example.com"), status().isCreated());
+        Cookie teacher = login("teacher8", "teacher-pass-8");
+        for (String id : List.of("eraseme", "keepme")) {
+            call(post("/api/members/students"), teacher, Map.of(
+                    "loginId", id, "initialPassword", "student-pass-1", "name", id + "학생"), status().isCreated());
+        }
+        long classroomId = call(post("/api/classrooms"), teacher, Map.of("name", "말소 테스트반"),
+                status().isCreated()).get("id").asLong();
+        call(post("/api/classrooms/" + classroomId + "/students"), teacher,
+                Map.of("loginIds", List.of("eraseme", "keepme")), status().isOk());
+        LocalDateTime now = LocalDateTime.now(SEOUL).truncatedTo(ChronoUnit.SECONDS);
+        long homeworkId = call(post("/api/classrooms/" + classroomId + "/homeworks"), teacher, Map.of(
+                "title", "말소 숙제", "maxPhotos", 2,
+                "publishAt", now.minusHours(1).toString(),
+                "dueAt", now.plusDays(1).toString()), status().isCreated()).get("id").asLong();
+
+        // 두 학생 모두 사진 제출, 지울 학생은 질문과 선생님 메모도 있다
+        Map<String, String> uploadUrlOf = new java.util.HashMap<>();
+        for (String id : List.of("eraseme", "keepme")) {
+            Cookie s = login(id, "student-pass-1");
+            JsonNode urls = call(post("/api/homeworks/" + homeworkId + "/submission/upload-urls"), s,
+                    Map.of("files", List.of(Map.of("contentType", "image/jpeg", "sizeBytes", 1000))), status().isOk());
+            String url = urls.get("uploads").get(0).get("uploadUrl").asText();
+            storage.simulateUpload(url, 1000, "image/jpeg");
+            call(post("/api/homeworks/" + homeworkId + "/submission/complete"), s, null, status().isOk());
+            uploadUrlOf.put(id, url);
+        }
+        Cookie erased = login("eraseme", "student-pass-1");
+        Cookie kept = login("keepme", "student-pass-1");
+        long questionId = call(post("/api/classrooms/" + classroomId + "/questions"), erased,
+                Map.of("title", "질문", "content", "모르겠어요"), status().isCreated()).get("id").asLong();
+        call(post("/api/questions/" + questionId + "/answers"), teacher, Map.of("content", "다시 봐요"), status().isCreated());
+        long erasedId = call(get("/api/classrooms/" + classroomId + "/students"), teacher, null, status().isOk())
+                .findParents("loginId").stream().filter(n -> n.get("loginId").asText().equals("eraseme"))
+                .findFirst().orElseThrow().get("id").asLong();
+        call(put("/api/students/" + erasedId + "/note"), teacher, Map.of("memo", "메모"), status().isOk());
+        assertThat(unreadCount(teacher)).isEqualTo(3); // 제출 2 + 질문 1
+
+        // 선생님과 학생은 관리자 기능을 쓸 수 없다
+        call(get("/api/admin/students"), teacher, null, status().isForbidden());
+        call(delete("/api/admin/students/" + erasedId + "?confirm=eraseme"), teacher, null, status().isForbidden());
+        call(delete("/api/admin/students/" + erasedId + "?confirm=eraseme"), erased, null, status().isForbidden());
+
+        // 관리자 검색: 다니는 반 이름이 함께 나온다
+        JsonNode found = call(get("/api/admin/students?query=ERASE"), admin, null, status().isOk());
+        assertThat(found.get("items")).hasSize(1);
+        assertThat(found.get("items").get(0).get("classroomNames").get(0).asText()).isEqualTo("말소 테스트반");
+
+        // 확인 아이디가 없거나 틀리면 지우지 않는다. 학생이 아닌 계정은 지울 수 없다
+        call(delete("/api/admin/students/" + erasedId), admin, null, status().isBadRequest());
+        call(delete("/api/admin/students/" + erasedId + "?confirm=keepme"), admin, null, status().isBadRequest());
+        long teacherId = call(get("/api/classrooms"), teacher, null, status().isOk()).get(0).get("teacherId").asLong();
+        call(delete("/api/admin/students/" + teacherId + "?confirm=teacher8"), admin, null, status().isNotFound());
+
+        JsonNode result = call(delete("/api/admin/students/" + erasedId + "?confirm=eraseme"), admin, null, status().isOk());
+        assertThat(result.get("submissions").asInt()).isEqualTo(1);
+        assertThat(result.get("photos").asInt()).isEqualTo(1);
+        assertThat(result.get("questions").asInt()).isEqualTo(1);
+
+        // 계정, 사진, 선생님 쪽 알림과 메모까지 사라졌다
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("loginId", "eraseme", "password", "student-pass-1"))))
+                .andExpect(status().isUnauthorized());
+        assertThat(storage.contains(uploadUrlOf.get("eraseme"))).isFalse();
+        assertThat(unreadCount(teacher)).isEqualTo(1);
+        call(get("/api/students/" + erasedId), teacher, null, status().isNotFound());
+        call(get("/api/questions/" + questionId), teacher, null, status().isNotFound());
+        JsonNode rows = call(get("/api/homeworks/" + homeworkId + "/submissions"), teacher, null, status().isOk());
+        assertThat(rows).hasSize(1);
+        assertThat(call(get("/api/admin/students?query=erase"), admin, null, status().isOk()).get("items")).isEmpty();
+        call(delete("/api/admin/students/" + erasedId + "?confirm=eraseme"), admin, null, status().isNotFound());
+
+        // 다른 학생 기록은 그대로다
+        assertThat(storage.contains(uploadUrlOf.get("keepme"))).isTrue();
+        assertThat(call(get("/api/homeworks/" + homeworkId + "/submission"), kept, null, status().isOk())
+                .get("status").asText()).isEqualTo("SUBMITTED");
+        assertThat(call(get("/api/classrooms/" + classroomId + "/students"), teacher, null, status().isOk())).hasSize(1);
+    }
+
     @Test
     void requestsWithoutLoginAreRejected() throws Exception {
         mvc.perform(get("/api/classrooms")).andExpect(status().isUnauthorized());

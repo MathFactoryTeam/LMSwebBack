@@ -8,6 +8,7 @@ public enum ErrorCode {
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 올바르지 않습니다."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "대상을 찾을 수 없습니다."),
+    ERASE_CONFIRM_MISMATCH(HttpStatus.BAD_REQUEST, "확인용 아이디가 학생 아이디와 같지 않습니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식입니다."),
     DUPLICATE_LOGIN_ID(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다."),
     SIGNUP_PENDING(HttpStatus.FORBIDDEN, "가입 승인을 기다리고 있습니다. 선생님이 승인하면 로그인할 수 있습니다."),

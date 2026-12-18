@@ -134,4 +134,16 @@ public class HotCaches {
             publicClassrooms.invalidateAll();
         });
     }
+
+    /** 학생 기록 말소: 드물고 여러 캐시에 흩어져 있으므로 관련 캐시를 모두 비운다 */
+    public void onStudentErased(Long studentId) {
+        AfterCommit.run(() -> {
+            me.invalidate(studentId);
+            enrollment.invalidateAll();
+            upcoming.invalidateAll();
+            mySubmission.invalidateAll();
+            unreadCount.invalidateAll();
+            classroomHomeworks.invalidateAll();
+        });
+    }
 }
