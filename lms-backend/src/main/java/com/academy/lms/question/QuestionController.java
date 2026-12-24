@@ -7,6 +7,7 @@ import com.academy.lms.question.QuestionDtos.AnswerView;
 import com.academy.lms.question.QuestionDtos.QuestionDetail;
 import com.academy.lms.question.QuestionDtos.QuestionRequest;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,6 +40,13 @@ public class QuestionController {
                                               @RequestParam(defaultValue = "0") int page,
                                               @RequestParam(defaultValue = "20") int size) {
         return questionService.list(classroomId, page, size, me);
+    }
+
+    /** 강의 화면 옆 질문 목록 (영상 시점 순서) */
+    @GetMapping("/api/lectures/{lectureId}/questions")
+    public List<QuestionSummary> lectureQuestions(@AuthenticationPrincipal AuthMember me,
+                                                  @PathVariable Long lectureId) {
+        return questionService.listForLecture(lectureId, me);
     }
 
     @GetMapping("/api/questions/{questionId}")

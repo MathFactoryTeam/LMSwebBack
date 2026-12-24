@@ -3,6 +3,7 @@ package com.academy.lms.question;
 import com.academy.lms.classroom.Classroom;
 import com.academy.lms.global.common.BaseTimeEntity;
 import com.academy.lms.homework.Homework;
+import com.academy.lms.lecture.Lecture;
 import com.academy.lms.member.Member;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -35,6 +36,15 @@ public class Question extends BaseTimeEntity {
     @JoinColumn(name = "homework_id")
     private Homework homework;
 
+    /** 강의를 보다가 올린 질문일 때만. 강의를 지우면 비운다 */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "lecture_id")
+    private Lecture lecture;
+
+    /** 강의 영상 몇 초 부분에 대한 질문인지 (시점 없이 강의 전체 질문이면 비어 있다) */
+    @Column(name = "video_seconds")
+    private Integer videoSeconds;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "student_id", nullable = false)
     private Member student;
@@ -53,9 +63,12 @@ public class Question extends BaseTimeEntity {
     protected Question() {
     }
 
-    public Question(Classroom classroom, Homework homework, Member student, String title, String content) {
+    public Question(Classroom classroom, Homework homework, Lecture lecture, Integer videoSeconds, Member student,
+                    String title, String content) {
         this.classroom = classroom;
         this.homework = homework;
+        this.lecture = lecture;
+        this.videoSeconds = videoSeconds;
         this.student = student;
         this.title = title;
         this.content = content;
@@ -80,6 +93,14 @@ public class Question extends BaseTimeEntity {
 
     public Homework getHomework() {
         return homework;
+    }
+
+    public Lecture getLecture() {
+        return lecture;
+    }
+
+    public Integer getVideoSeconds() {
+        return videoSeconds;
     }
 
     public Member getStudent() {

@@ -15,4 +15,11 @@ public interface LectureRepository extends JpaRepository<Lecture, Long> {
     /** 올린 순서대로 (1강, 2강, ...) */
     @Query("select l from Lecture l join fetch l.classroom c where c.id = :classroomId order by l.id asc")
     List<Lecture> findWithClassroomByClassroomId(@Param("classroomId") Long classroomId);
+
+    /** 학생용: 반 전체 강의 + 이 학생을 골라 준 강의 */
+    @Query("""
+            select l from Lecture l join fetch l.classroom c
+            where c.id = :classroomId and (l.targetAll = true or :studentId member of l.studentIds)
+            order by l.id asc""")
+    List<Lecture> findForStudent(@Param("classroomId") Long classroomId, @Param("studentId") Long studentId);
 }

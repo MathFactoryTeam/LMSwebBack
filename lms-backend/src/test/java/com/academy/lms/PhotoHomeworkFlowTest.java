@@ -469,6 +469,114 @@ class PhotoHomeworkFlowTest {
         assertThat(call(get("/api/classrooms/" + classroomId + "/students"), teacher, null, status().isOk())).hasSize(1);
     }
 
+    /**
+     * 강의를 볼 학생 고르기, 타임라인, 영상 시점 질문.
+     * 고르지 않은 학생은 강의도, 그 강의 질문도 볼 수 없다. 강의를 지워도 질문은 남는다.
+     */
+    @Test
+    void lectureAudienceTimelineAndQuestions() throws Exception {
+        Cookie admin = login("admin", "admin-pass-1234");
+        call(post("/api/members/teachers"), admin, Map.of(
+                "loginId", "teacher9", "initialPassword", "teacher-pass-9",
+                "name", "teacher9", "email", "teacher9@example.com"), status().isCreated());
+        Cookie teacher = login("teacher9", "teacher-pass-9");
+        for (String id : List.of("lpick1", "lpick2", "lout9")) {
+            call(post("/api/members/students"), teacher, Map.of(
+                    "loginId", id, "initialPassword", "student-pass-1", "name", id), status().isCreated());
+        }
+        long classroomId = call(post("/api/classrooms"), teacher, Map.of("name", "고르기반"),
+                status().isCreated()).get("id").asLong();
+        long otherClassroomId = call(post("/api/classrooms"), teacher, Map.of("name", "다른반"),
+                status().isCreated()).get("id").asLong();
+        call(post("/api/classrooms/" + classroomId + "/students"), teacher,
+                Map.of("loginIds", List.of("lpick1", "lpick2")), status().isOk());
+        call(post("/api/classrooms/" + otherClassroomId + "/students"), teacher,
+                Map.of("loginIds", List.of("lout9")), status().isOk());
+        Map<String, Long> ids = new java.util.HashMap<>();
+        for (JsonNode row : call(get("/api/classrooms/" + classroomId + "/students"), teacher, null, status().isOk())) {
+            ids.put(row.get("loginId").asText(), row.get("id").asLong());
+        }
+        long outsiderId = call(get("/api/classrooms/" + otherClassroomId + "/students"), teacher, null, status().isOk())
+                .get(0).get("id").asLong();
+        Cookie pick1 = login("lpick1", "student-pass-1");
+        Cookie pick2 = login("lpick2", "student-pass-1");
+        String lectures = "/api/classrooms/" + classroomId + "/lectures";
+
+        // 고른 학생이 없거나, 다른 반 학생을 고르면 안 된다
+        call(post(lectures), teacher, Map.of("title", "x", "url", "dQw4w9WgXcQ", "targetAll", false,
+                "studentIds", List.of()), status().isBadRequest());
+        call(post(lectures), teacher, Map.of("title", "x", "url", "dQw4w9WgXcQ", "targetAll", false,
+                "studentIds", List.of(outsiderId)), status().isBadRequest());
+        call(post(lectures), teacher, Map.of("title", "x", "url", "dQw4w9WgXcQ",
+                "chapters", List.of(Map.of("seconds", -1, "title", "x"))), status().isBadRequest());
+
+        // pick1 만 보는 강의 (타임라인은 순서가 섞여 와도 시간 순으로 저장), 반 전체 강의
+        JsonNode picked = call(post(lectures), teacher, Map.of("title", "보충 강의", "url", "dQw4w9WgXcQ",
+                "targetAll", false, "studentIds", List.of(ids.get("lpick1")),
+                "chapters", List.of(Map.of("seconds", 200, "title", " 예제 1 "), Map.of("seconds", 0, "title", "도입"))),
+                status().isCreated());
+        long pickedId = picked.get("id").asLong();
+        assertThat(picked.get("targetAll").asBoolean()).isFalse();
+        assertThat(picked.get("studentIds").get(0).asLong()).isEqualTo(ids.get("lpick1"));
+        assertThat(picked.get("chapters").get(0).get("title").asText()).isEqualTo("도입");
+        assertThat(picked.get("chapters").get(1).get("seconds").asInt()).isEqualTo(200);
+        assertThat(picked.get("chapters").get(1).get("title").asText()).isEqualTo("예제 1");
+        long allId = call(post(lectures), teacher, Map.of("title", "전체 강의", "url", "9bZkp7q19f0"),
+                status().isCreated()).get("id").asLong();
+
+        // pick1 은 둘 다, pick2 는 전체 강의만 본다. 학생에게는 다른 학생 목록을 주지 않는다
+        JsonNode forPick1 = call(get(lectures), pick1, null, status().isOk());
+        assertThat(forPick1).hasSize(2);
+        assertThat(forPick1.get(0).get("studentIds")).isEmpty();
+        assertThat(forPick1.get(0).get("chapters")).hasSize(2);
+        assertThat(call(get(lectures), pick2, null, status().isOk())).hasSize(1);
+        call(get("/api/lectures/" + pickedId), pick2, null, status().isNotFound());
+        assertThat(call(get(lectures), teacher, null, status().isOk())).hasSize(2);
+
+        // 영상 시점 질문과 시점 없는 강의 질문
+        String questions = "/api/classrooms/" + classroomId + "/questions";
+        long timed = call(post(questions), pick1, Map.of("title", "3분 20초 질문", "content", "왜요?",
+                "lectureId", pickedId, "videoSeconds", 200), status().isCreated()).get("id").asLong();
+        call(post(questions), pick1, Map.of("title", "강의 전체 질문", "content", "숙제는요?",
+                "lectureId", pickedId), status().isCreated());
+        call(post(questions), pick1, Map.of("title", "앞부분", "content", "?",
+                "lectureId", pickedId, "videoSeconds", 15), status().isCreated());
+        // 볼 수 없는 강의, 다른 반 강의, 강의 없이 시점만 있는 질문은 안 된다
+        call(post(questions), pick2, Map.of("title", "x", "content", "x", "lectureId", pickedId), status().isNotFound());
+        call(post("/api/classrooms/" + otherClassroomId + "/questions"), login("lout9", "student-pass-1"),
+                Map.of("title", "x", "content", "x", "lectureId", allId), status().isNotFound());
+        call(post(questions), pick1, Map.of("title", "x", "content", "x", "videoSeconds", 10), status().isBadRequest());
+        long pick2Question = call(post(questions), pick2, Map.of("title", "전체 강의 질문", "content", "x",
+                "lectureId", allId, "videoSeconds", 5), status().isCreated()).get("id").asLong();
+
+        // 강의 질문 목록: 영상 시점 순서, 시점 없는 질문은 뒤. 학생은 자기 질문만, 선생님은 전체
+        JsonNode lectureQuestions = call(get("/api/lectures/" + pickedId + "/questions"), teacher, null, status().isOk());
+        assertThat(lectureQuestions.findValuesAsText("title")).containsExactly("앞부분", "3분 20초 질문", "강의 전체 질문");
+        assertThat(lectureQuestions.get(1).get("videoSeconds").asInt()).isEqualTo(200);
+        assertThat(lectureQuestions.get(2).get("videoSeconds").isNull()).isTrue();
+        assertThat(call(get("/api/lectures/" + allId + "/questions"), pick1, null, status().isOk())).isEmpty();
+        assertThat(call(get("/api/lectures/" + allId + "/questions"), pick2, null, status().isOk())).hasSize(1);
+        call(get("/api/lectures/" + pickedId + "/questions"), pick2, null, status().isNotFound());
+        JsonNode detail = call(get("/api/questions/" + timed), teacher, null, status().isOk());
+        assertThat(detail.get("lectureId").asLong()).isEqualTo(pickedId);
+        assertThat(detail.get("lectureTitle").asText()).isEqualTo("보충 강의");
+        assertThat(detail.get("videoSeconds").asInt()).isEqualTo(200);
+        JsonNode notes = call(get("/api/notifications"), teacher, null, status().isOk()).get("content");
+        assertThat(notes.findValuesAsText("message")).anyMatch(m -> m.contains("(영상 3:20)"));
+
+        // 대상을 반 전체로 바꾸면 pick2 도 본다
+        call(put("/api/lectures/" + pickedId), teacher, Map.of("title", "보충 강의", "url", "dQw4w9WgXcQ",
+                "targetAll", true, "chapters", List.of()), status().isOk());
+        JsonNode reopened = call(get("/api/lectures/" + pickedId), pick2, null, status().isOk());
+        assertThat(reopened.get("chapters")).isEmpty();
+
+        // 강의를 지워도 질문은 남고, 어느 강의였는지만 사라진다
+        call(delete("/api/lectures/" + allId), teacher, null, status().isNoContent());
+        JsonNode kept = call(get("/api/questions/" + pick2Question), pick2, null, status().isOk());
+        assertThat(kept.get("lectureId").isNull()).isTrue();
+        assertThat(kept.get("videoSeconds").isNull()).isTrue();
+    }
+
     @Test
     void requestsWithoutLoginAreRejected() throws Exception {
         mvc.perform(get("/api/classrooms")).andExpect(status().isUnauthorized());

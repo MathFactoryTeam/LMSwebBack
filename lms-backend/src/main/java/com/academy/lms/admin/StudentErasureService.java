@@ -117,6 +117,7 @@ public class StudentErasureService {
                 studentId, null);
         int questions = exec("delete from question where student_id = :sid", studentId, null);
         exec("delete from class_enrollment where student_id = :sid", studentId, null);
+        exec("delete from lecture_student where student_id = :sid", studentId, null);
         exec("delete from chat_usage where member_id = :sid", studentId, null);
         exec("delete from student_note where student_id = :sid", studentId, null);
         exec("delete from signup_request where member_id = :sid or login_id = :loginId", studentId, loginId);

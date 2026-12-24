@@ -10,5 +10,7 @@ public record QuestionSummary(
         Long studentId,
         String studentName,
         Long homeworkId,
+        Long lectureId,
+        Integer videoSeconds,
         LocalDateTime createdAt) {
 }

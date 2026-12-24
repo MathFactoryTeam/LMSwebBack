@@ -8,6 +8,10 @@ import com.academy.lms.global.error.ErrorCode;
 import com.academy.lms.global.security.AuthMember;
 import com.academy.lms.homework.Homework;
 import com.academy.lms.homework.HomeworkRepository;
+import com.academy.lms.lecture.Lecture;
+import com.academy.lms.lecture.LectureDtos.LectureView;
+import com.academy.lms.lecture.LectureRepository;
+import com.academy.lms.lecture.LectureService;
 import com.academy.lms.member.Member;
 import com.academy.lms.member.MemberRepository;
 import com.academy.lms.notification.EmailPolicy;
@@ -31,24 +35,30 @@ import org.springframework.transaction.annotation.Transactional;
 public class QuestionService {
 
     private static final int MAX_PAGE_SIZE = 50;
+    private static final int LECTURE_QUESTION_LIMIT = 300;
 
     private final AccessGuard guard;
     private final QuestionRepository questionRepository;
     private final AnswerRepository answerRepository;
     private final HomeworkRepository homeworkRepository;
     private final MemberRepository memberRepository;
+    private final LectureService lectureService;
+    private final LectureRepository lectureRepository;
     private final NotificationService notificationService;
     private final Clock clock;
 
     public QuestionService(AccessGuard guard, QuestionRepository questionRepository,
                            AnswerRepository answerRepository, HomeworkRepository homeworkRepository,
-                           MemberRepository memberRepository, NotificationService notificationService,
+                           MemberRepository memberRepository, LectureService lectureService,
+                           LectureRepository lectureRepository, NotificationService notificationService,
                            Clock clock) {
         this.guard = guard;
         this.questionRepository = questionRepository;
         this.answerRepository = answerRepository;
         this.homeworkRepository = homeworkRepository;
         this.memberRepository = memberRepository;
+        this.lectureService = lectureService;
+        this.lectureRepository = lectureRepository;
         this.notificationService = notificationService;
         this.clock = clock;
     }
@@ -63,12 +73,16 @@ public class QuestionService {
         Member student = memberRepository.findById(me.id())
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
 
-        Question question = questionRepository.save(new Question(classroom, homework, student,
+        Lecture lecture = resolveLecture(classroomId, request, me);
+        Integer videoSeconds = lecture == null ? null : request.videoSeconds();
+
+        Question question = questionRepository.save(new Question(classroom, homework, lecture, videoSeconds, student,
                 request.title().strip(), request.content().strip()));
 
+        String at = videoSeconds == null ? "" : " (영상 %s)".formatted(clockText(videoSeconds));
         notificationService.notify(classroom.getTeacher().getId(), NotificationType.QUESTION_CREATED,
                 TargetType.QUESTION, question.getId(),
-                "%s 학생이 질문을 올렸습니다: %s".formatted(student.getName(), question.getTitle()),
+                "%s 학생이 질문을 올렸습니다: %s%s".formatted(student.getName(), question.getTitle(), at),
                 EmailPolicy.IMMEDIATE);
         return toDetail(question, List.of());
     }
@@ -82,6 +96,16 @@ public class QuestionService {
             return PageResponse.from(questionRepository.findSummariesByStudent(classroomId, me.id(), pageable));
         }
         return PageResponse.from(questionRepository.findSummaries(classroomId, pageable));
+    }
+
+    /** 강의 화면의 질문 목록. 선생님은 전체, 학생은 자기 질문만 (강의를 볼 수 있어야 한다) */
+    @Transactional(readOnly = true)
+    public List<QuestionSummary> listForLecture(Long lectureId, AuthMember me) {
+        lectureService.get(lectureId, me);
+        Pageable limit = PageRequest.of(0, LECTURE_QUESTION_LIMIT);
+        return me.isStudent()
+                ? questionRepository.findSummariesByLectureAndStudent(lectureId, me.id(), limit)
+                : questionRepository.findSummariesByLecture(lectureId, limit);
     }
 
     @Transactional(readOnly = true)
@@ -117,10 +141,37 @@ public class QuestionService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
+    /** 강의 질문이면 이 반 강의이고 학생이 볼 수 있는 강의여야 한다. 시점만 있고 강의가 없으면 잘못된 요청 */
+    private Lecture resolveLecture(Long classroomId, QuestionRequest request, AuthMember me) {
+        if (request.lectureId() == null) {
+            if (request.videoSeconds() != null) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "영상 시점은 강의 질문에만 붙일 수 있어요.");
+            }
+            return null;
+        }
+        LectureView lecture = lectureService.get(request.lectureId(), me);
+        if (!lecture.classroomId().equals(classroomId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        return lectureRepository.getReferenceById(lecture.id());
+    }
+
+    /** 200 -> "3:20", 3725 -> "1:02:05" */
+    static String clockText(int seconds) {
+        int h = seconds / 3600;
+        int m = seconds % 3600 / 60;
+        int s = seconds % 60;
+        return h > 0 ? "%d:%02d:%02d".formatted(h, m, s) : "%d:%02d".formatted(m, s);
+    }
+
     private QuestionDetail toDetail(Question question, List<AnswerView> answers) {
         Homework homework = question.getHomework();
+        Lecture lecture = question.getLecture();
         return new QuestionDetail(question.getId(), question.getClassroom().getId(),
                 homework == null ? null : homework.getId(),
+                lecture == null ? null : lecture.getId(),
+                lecture == null ? null : lecture.getTitle(),
+                lecture == null ? null : question.getVideoSeconds(),
                 question.getStudent().getId(), question.getStudent().getName(),
                 question.getTitle(), question.getContent(), question.getStatus(), question.getCreatedAt(), answers);
     }

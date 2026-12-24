@@ -1,5 +1,8 @@
 package com.academy.lms.question;
 
+import com.academy.lms.lecture.LectureDtos;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
@@ -10,10 +13,16 @@ public final class QuestionDtos {
     private QuestionDtos() {
     }
 
+    /**
+     * homeworkId: 숙제 질문일 때. lectureId: 강의를 보다가 올린 질문일 때.
+     * videoSeconds: 강의 영상 몇 초 부분인지 (lectureId 가 있을 때만, 없으면 강의 전체에 대한 질문)
+     */
     public record QuestionRequest(
             @NotBlank @Size(max = 200) String title,
             @NotBlank @Size(max = 5000) String content,
-            Long homeworkId) {
+            Long homeworkId,
+            Long lectureId,
+            @Min(0) @Max(LectureDtos.MAX_SECONDS) Integer videoSeconds) {
     }
 
     public record AnswerRequest(@NotBlank @Size(max = 5000) String content) {
@@ -31,6 +40,9 @@ public final class QuestionDtos {
             Long id,
             Long classroomId,
             Long homeworkId,
+            Long lectureId,
+            String lectureTitle,
+            Integer videoSeconds,
             Long studentId,
             String studentName,
             String title,
