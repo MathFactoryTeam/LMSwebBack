@@ -577,6 +577,63 @@ class PhotoHomeworkFlowTest {
         assertThat(kept.get("videoSeconds").isNull()).isTrue();
     }
 
+    /** 강의 재생 중 화면 이탈 기록: 학생만 남기고 선생님만 본다. 강의나 학생을 지우면 함께 지워진다 */
+    @Test
+    void lectureLeaveCounts() throws Exception {
+        Cookie admin = login("admin", "admin-pass-1234");
+        call(post("/api/members/teachers"), admin, Map.of(
+                "loginId", "teacher10", "initialPassword", "teacher-pass-10",
+                "name", "teacher10", "email", "teacher10@example.com"), status().isCreated());
+        Cookie teacher = login("teacher10", "teacher-pass-10");
+        for (String id : List.of("watch1", "watch2", "watch3")) {
+            call(post("/api/members/students"), teacher, Map.of(
+                    "loginId", id, "initialPassword", "student-pass-1", "name", id), status().isCreated());
+        }
+        long classroomId = call(post("/api/classrooms"), teacher, Map.of("name", "이탈반"),
+                status().isCreated()).get("id").asLong();
+        call(post("/api/classrooms/" + classroomId + "/students"), teacher,
+                Map.of("loginIds", List.of("watch1", "watch2", "watch3")), status().isOk());
+        JsonNode students = call(get("/api/classrooms/" + classroomId + "/students"), teacher, null, status().isOk());
+        long id1 = students.get(0).get("id").asLong();
+        long id2 = students.get(1).get("id").asLong();
+        long lectureId = call(post("/api/classrooms/" + classroomId + "/lectures"), teacher,
+                Map.of("title", "1강", "url", "dQw4w9WgXcQ", "targetAll", false, "studentIds", List.of(id1, id2)),
+                status().isCreated()).get("id").asLong();
+        String watch = "/api/lectures/" + lectureId + "/watch";
+        String watches = "/api/lectures/" + lectureId + "/watches";
+        Cookie watch1 = login("watch1", "student-pass-1");
+
+        call(post(watch), watch1, Map.of("event", "PLAY"), status().isNoContent());
+        call(post(watch), watch1, Map.of("event", "LEAVE"), status().isNoContent());
+        call(post(watch), watch1, Map.of("event", "LEAVE"), status().isNoContent());
+        call(post(watch), watch1, Map.of(), status().isBadRequest());
+        call(post(watch), login("watch3", "student-pass-1"), Map.of("event", "PLAY"), status().isNotFound());
+        call(post(watch), teacher, Map.of("event", "PLAY"), status().isForbidden());
+        // 기록은 담당 선생님만 본다: 본인도, 관리자도, 다른 선생님도 볼 수 없다
+        call(get(watches), watch1, null, status().isForbidden());
+        call(get(watches), admin, null, status().isForbidden());
+        call(post("/api/members/teachers"), admin, Map.of(
+                "loginId", "teacher11", "initialPassword", "teacher-pass-11",
+                "name", "teacher11", "email", "teacher11@example.com"), status().isCreated());
+        call(get(watches), login("teacher11", "teacher-pass-11"), null, status().isNotFound());
+
+        // 강의를 볼 학생만 나오고, 아직 재생하지 않은 학생은 재생 시각이 비어 있다
+        JsonNode rows = call(get(watches), teacher, null, status().isOk());
+        assertThat(rows).hasSize(2);
+        assertThat(rows.get(0).get("leaveCount").asInt()).isEqualTo(2);
+        assertThat(rows.get(0).get("lastPlayedAt").isNull()).isFalse();
+        assertThat(rows.get(0).get("lastLeftAt").isNull()).isFalse();
+        assertThat(rows.get(1).get("leaveCount").asInt()).isZero();
+        assertThat(rows.get(1).get("lastPlayedAt").isNull()).isTrue();
+
+        call(delete("/api/admin/students/" + id1 + "?confirm=watch1"), admin, null, status().isOk());
+        assertThat(call(get(watches), teacher, null, status().isOk())).hasSize(1);
+        // 재생 없이 이탈이 먼저 와도 기록된다
+        call(post(watch), login("watch2", "student-pass-1"), Map.of("event", "LEAVE"), status().isNoContent());
+        assertThat(call(get(watches), teacher, null, status().isOk()).get(0).get("leaveCount").asInt()).isEqualTo(1);
+        call(delete("/api/lectures/" + lectureId), teacher, null, status().isNoContent());
+    }
+
     @Test
     void requestsWithoutLoginAreRejected() throws Exception {
         mvc.perform(get("/api/classrooms")).andExpect(status().isUnauthorized());

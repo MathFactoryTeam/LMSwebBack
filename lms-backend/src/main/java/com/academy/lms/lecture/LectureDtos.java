@@ -42,6 +42,17 @@ public final class LectureDtos {
             @Size(max = 100) List<@Valid ChapterDto> chapters) {
     }
 
+    /** PLAY: 재생을 시작함, LEAVE: 재생 중에 화면을 벗어남 */
+    public enum WatchEvent { PLAY, LEAVE }
+
+    public record WatchRequest(@NotNull WatchEvent event) {
+    }
+
+    /** 선생님용 한 줄. lastPlayedAt 이 비어 있으면 아직 재생하지 않은 학생 */
+    public record WatchRow(Long studentId, String studentName, int leaveCount,
+                           LocalDateTime lastPlayedAt, LocalDateTime lastLeftAt) {
+    }
+
     /**
      * 화면은 videoId 로 https://www.youtube.com/embed/{videoId} 를 만들어 보여 준다.
      * studentIds 는 선생님에게만 채워 준다 (학생에게는 같은 반 다른 학생이 누구인지 보이지 않게 빈 목록).

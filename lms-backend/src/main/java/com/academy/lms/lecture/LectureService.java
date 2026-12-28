@@ -30,16 +30,18 @@ public class LectureService {
     private final LectureRepository lectureRepository;
     private final EnrollmentRepository enrollmentRepository;
     private final QuestionRepository questionRepository;
+    private final LectureWatchRepository watchRepository;
     private final AccessGuard guard;
     private final ReadAccess readAccess;
     private final ReadTx readTx;
 
     public LectureService(LectureRepository lectureRepository, EnrollmentRepository enrollmentRepository,
-                          QuestionRepository questionRepository, AccessGuard guard, ReadAccess readAccess,
-                          ReadTx readTx) {
+                          QuestionRepository questionRepository, LectureWatchRepository watchRepository,
+                          AccessGuard guard, ReadAccess readAccess, ReadTx readTx) {
         this.lectureRepository = lectureRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.questionRepository = questionRepository;
+        this.watchRepository = watchRepository;
         this.guard = guard;
         this.readAccess = readAccess;
         this.readTx = readTx;
@@ -93,6 +95,7 @@ public class LectureService {
     public void delete(Long lectureId, AuthMember me) {
         Lecture lecture = ownedLecture(lectureId, me);
         questionRepository.detachLecture(lectureId);
+        watchRepository.deleteByLecture(lectureId);
         lectureRepository.delete(lecture);
     }
 

@@ -3,6 +3,8 @@ package com.academy.lms.lecture;
 import com.academy.lms.global.security.AuthMember;
 import com.academy.lms.lecture.LectureDtos.LectureRequest;
 import com.academy.lms.lecture.LectureDtos.LectureView;
+import com.academy.lms.lecture.LectureDtos.WatchRequest;
+import com.academy.lms.lecture.LectureDtos.WatchRow;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -20,9 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class LectureController {
 
     private final LectureService lectureService;
+    private final LectureWatchService watchService;
 
-    public LectureController(LectureService lectureService) {
+    public LectureController(LectureService lectureService, LectureWatchService watchService) {
         this.lectureService = lectureService;
+        this.watchService = watchService;
     }
 
     @PostMapping("/api/classrooms/{classroomId}/lectures")
@@ -52,5 +56,19 @@ public class LectureController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@AuthenticationPrincipal AuthMember me, @PathVariable Long lectureId) {
         lectureService.delete(lectureId, me);
+    }
+
+    /** 학생 화면이 보낸다: 재생 시작, 재생 중 화면 이탈 */
+    @PostMapping("/api/lectures/{lectureId}/watch")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void watch(@AuthenticationPrincipal AuthMember me, @PathVariable Long lectureId,
+                      @Valid @RequestBody WatchRequest request) {
+        watchService.record(lectureId, request.event(), me);
+    }
+
+    /** 담당 선생님만: 학생별 재생 여부와 이탈 횟수 */
+    @GetMapping("/api/lectures/{lectureId}/watches")
+    public List<WatchRow> watches(@AuthenticationPrincipal AuthMember me, @PathVariable Long lectureId) {
+        return watchService.list(lectureId, me);
     }
 }
