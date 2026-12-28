@@ -7,6 +7,7 @@ import com.academy.lms.global.error.ErrorCode;
 import com.academy.lms.global.security.AuthMember;
 import com.academy.lms.lecture.LectureDtos.LectureView;
 import com.academy.lms.lecture.LectureDtos.WatchEvent;
+import com.academy.lms.lecture.LectureDtos.WatchRequest;
 import com.academy.lms.lecture.LectureDtos.WatchRow;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 강의 재생과 화면 이탈 기록. 학생 브라우저가 알려 주는 값이라 참고용이다 */
+/** 강의 재생, 화면 이탈, 머문 시간 기록. 학생 브라우저가 알려 주는 값이라 참고용이다 */
 @Service
 public class LectureWatchService {
 
@@ -41,16 +42,19 @@ public class LectureWatchService {
         this.clock = clock;
     }
 
-    public void record(Long lectureId, WatchEvent event, AuthMember me) {
+    public void record(Long lectureId, WatchRequest request, AuthMember me) {
         if (!me.isStudent()) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
+        if (request.event() == WatchEvent.STAY && request.seconds() == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
         lectureService.get(lectureId, me);
         try {
-            tx.executeWithoutResult(status -> save(lectureId, me.id(), event));
+            tx.executeWithoutResult(status -> save(lectureId, me.id(), request));
         } catch (DataIntegrityViolationException e) {
             // 첫 기록 두 개가 동시에 들어온 경우: 이제 줄이 있으므로 다시 하면 갱신된다
-            tx.executeWithoutResult(status -> save(lectureId, me.id(), event));
+            tx.executeWithoutResult(status -> save(lectureId, me.id(), request));
         }
     }
 
@@ -69,22 +73,23 @@ public class LectureWatchService {
                     .map(s -> {
                         LectureWatch w = watches.get(s.getId());
                         return w == null
-                                ? new WatchRow(s.getId(), s.getName(), 0, null, null)
-                                : new WatchRow(s.getId(), s.getName(), w.getLeaveCount(), w.getLastPlayedAt(),
-                                        w.getLastLeftAt());
+                                ? new WatchRow(s.getId(), s.getName(), 0, 0, null, null)
+                                : new WatchRow(s.getId(), s.getName(), w.getLeaveCount(), w.getStaySeconds(),
+                                        w.getLastPlayedAt(), w.getLastLeftAt());
                     })
                     .toList();
         });
     }
 
-    private void save(Long lectureId, Long studentId, WatchEvent event) {
+    private void save(Long lectureId, Long studentId, WatchRequest request) {
         LocalDateTime now = LocalDateTime.now(clock);
-        boolean left = event == WatchEvent.LEAVE;
-        int updated = left
-                ? watchRepository.left(lectureId, studentId, now)
-                : watchRepository.played(lectureId, studentId, now);
-        if (updated == 0) {
-            watchRepository.saveAndFlush(new LectureWatch(lectureId, studentId, now, left));
+        LectureWatch watch = watchRepository.findForUpdate(lectureId, studentId)
+                .orElseGet(() -> new LectureWatch(lectureId, studentId));
+        switch (request.event()) {
+            case PLAY -> watch.play(now);
+            case LEAVE -> watch.leave(now);
+            case STAY -> watch.stay(request.seconds(), now);
         }
+        watchRepository.saveAndFlush(watch);
     }
 }

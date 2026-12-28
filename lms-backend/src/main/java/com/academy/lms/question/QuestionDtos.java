@@ -14,7 +14,8 @@ public final class QuestionDtos {
     }
 
     /**
-     * homeworkId: 숙제 질문일 때. lectureId: 강의를 보다가 올린 질문일 때.
+     * category: 비우면 homeworkId 가 있을 때 숙제 질문, 없으면 일반 질문.
+     * homeworkId: 어느 숙제에 대한 질문인지 (숙제 질문이어도 비울 수 있다). lectureId: 강의를 보다가 올린 질문일 때.
      * videoSeconds: 강의 영상 몇 초 부분인지 (lectureId 가 있을 때만, 없으면 강의 전체에 대한 질문)
      */
     public record QuestionRequest(
@@ -22,7 +23,8 @@ public final class QuestionDtos {
             @NotBlank @Size(max = 5000) String content,
             Long homeworkId,
             Long lectureId,
-            @Min(0) @Max(LectureDtos.MAX_SECONDS) Integer videoSeconds) {
+            @Min(0) @Max(LectureDtos.MAX_SECONDS) Integer videoSeconds,
+            QuestionCategory category) {
     }
 
     public record AnswerRequest(@NotBlank @Size(max = 5000) String content) {
@@ -47,6 +49,7 @@ public final class QuestionDtos {
             String studentName,
             String title,
             String content,
+            QuestionCategory category,
             QuestionStatus status,
             LocalDateTime createdAt,
             List<AnswerView> answers) {

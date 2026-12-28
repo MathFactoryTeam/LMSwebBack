@@ -74,15 +74,17 @@ public class QuestionService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
 
         Lecture lecture = resolveLecture(classroomId, request, me);
+        QuestionCategory category = resolveCategory(request);
         Integer videoSeconds = lecture == null ? null : request.videoSeconds();
 
-        Question question = questionRepository.save(new Question(classroom, homework, lecture, videoSeconds, student,
+        Question question = questionRepository.save(new Question(category, classroom, homework, lecture, videoSeconds, student,
                 request.title().strip(), request.content().strip()));
 
         String at = videoSeconds == null ? "" : " (영상 %s)".formatted(clockText(videoSeconds));
         notificationService.notify(classroom.getTeacher().getId(), NotificationType.QUESTION_CREATED,
                 TargetType.QUESTION, question.getId(),
-                "%s 학생이 질문을 올렸습니다: %s%s".formatted(student.getName(), question.getTitle(), at),
+                "%s 학생이 %s 올렸습니다: %s%s".formatted(student.getName(),
+                        category == QuestionCategory.CONCERN ? "고민을" : "질문을", question.getTitle(), at),
                 EmailPolicy.IMMEDIATE);
         return toDetail(question, List.of());
     }
@@ -141,6 +143,17 @@ public class QuestionService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
+    /** 숙제를 고른 질문은 숙제 질문이어야 한다 */
+    private static QuestionCategory resolveCategory(QuestionRequest request) {
+        if (request.category() == null) {
+            return request.homeworkId() == null ? QuestionCategory.GENERAL : QuestionCategory.HOMEWORK;
+        }
+        if (request.homeworkId() != null && request.category() != QuestionCategory.HOMEWORK) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "숙제는 숙제 질문에만 붙일 수 있어요.");
+        }
+        return request.category();
+    }
+
     /** 강의 질문이면 이 반 강의이고 학생이 볼 수 있는 강의여야 한다. 시점만 있고 강의가 없으면 잘못된 요청 */
     private Lecture resolveLecture(Long classroomId, QuestionRequest request, AuthMember me) {
         if (request.lectureId() == null) {
@@ -173,6 +186,7 @@ public class QuestionService {
                 lecture == null ? null : lecture.getTitle(),
                 lecture == null ? null : question.getVideoSeconds(),
                 question.getStudent().getId(), question.getStudent().getName(),
-                question.getTitle(), question.getContent(), question.getStatus(), question.getCreatedAt(), answers);
+                question.getTitle(), question.getContent(), question.getCategory(),
+                question.getStatus(), question.getCreatedAt(), answers);
     }
 }

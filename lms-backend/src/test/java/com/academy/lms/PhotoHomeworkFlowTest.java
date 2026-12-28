@@ -628,10 +628,64 @@ class PhotoHomeworkFlowTest {
 
         call(delete("/api/admin/students/" + id1 + "?confirm=watch1"), admin, null, status().isOk());
         assertThat(call(get(watches), teacher, null, status().isOk())).hasSize(1);
+        // 머문 시간: 재생하지 않아도 쌓이고, 바로 또 보내면 실제로 흐른 시간만큼만 인정한다
+        Cookie watch2 = login("watch2", "student-pass-1");
+        call(post(watch), watch2, Map.of("event", "STAY"), status().isBadRequest());
+        call(post(watch), watch2, Map.of("event", "STAY", "seconds", 601), status().isBadRequest());
+        call(post(watch), watch2, Map.of("event", "STAY", "seconds", 60), status().isNoContent());
+        call(post(watch), watch2, Map.of("event", "STAY", "seconds", 600), status().isNoContent());
+        JsonNode stayed = call(get(watches), teacher, null, status().isOk()).get(0);
+        assertThat(stayed.get("staySeconds").asInt()).isBetween(60, 90);
+        assertThat(stayed.get("lastPlayedAt").isNull()).isTrue();
         // 재생 없이 이탈이 먼저 와도 기록된다
-        call(post(watch), login("watch2", "student-pass-1"), Map.of("event", "LEAVE"), status().isNoContent());
+        call(post(watch), watch2, Map.of("event", "LEAVE"), status().isNoContent());
         assertThat(call(get(watches), teacher, null, status().isOk()).get(0).get("leaveCount").asInt()).isEqualTo(1);
         call(delete("/api/lectures/" + lectureId), teacher, null, status().isNoContent());
+    }
+
+    /** 질문 종류: 숙제를 고르지 않아도 숙제 질문을 할 수 있고, 고민사항도 남길 수 있다 */
+    @Test
+    void questionCategories() throws Exception {
+        Cookie admin = login("admin", "admin-pass-1234");
+        call(post("/api/members/teachers"), admin, Map.of(
+                "loginId", "teacher12", "initialPassword", "teacher-pass-12",
+                "name", "teacher12", "email", "teacher12@example.com"), status().isCreated());
+        Cookie teacher = login("teacher12", "teacher-pass-12");
+        for (String id : List.of("cat1", "cat2")) {
+            call(post("/api/members/students"), teacher, Map.of(
+                    "loginId", id, "initialPassword", "student-pass-1", "name", id), status().isCreated());
+        }
+        long classroomId = call(post("/api/classrooms"), teacher, Map.of("name", "질문반"),
+                status().isCreated()).get("id").asLong();
+        call(post("/api/classrooms/" + classroomId + "/students"), teacher,
+                Map.of("loginIds", List.of("cat1", "cat2")), status().isOk());
+        LocalDateTime now = LocalDateTime.now(SEOUL).truncatedTo(ChronoUnit.SECONDS);
+        long homeworkId = call(post("/api/classrooms/" + classroomId + "/homeworks"), teacher, Map.of(
+                "title", "숙제", "maxPhotos", 1, "publishAt", now.minusHours(1).toString(),
+                "dueAt", now.plusDays(1).toString()), status().isCreated()).get("id").asLong();
+        Cookie student = login("cat1", "student-pass-1");
+        String questions = "/api/classrooms/" + classroomId + "/questions";
+
+        assertThat(call(post(questions), student, Map.of("title", "a", "content", "a"), status().isCreated())
+                .get("category").asText()).isEqualTo("GENERAL");
+        assertThat(call(post(questions), student, Map.of("title", "b", "content", "b", "homeworkId", homeworkId),
+                status().isCreated()).get("category").asText()).isEqualTo("HOMEWORK");
+        assertThat(call(post(questions), student, Map.of("title", "c", "content", "c", "category", "HOMEWORK"),
+                status().isCreated()).get("homeworkId").isNull()).isTrue();
+        long concernId = call(post(questions), student, Map.of("title", "d", "content", "d", "category", "CONCERN"),
+                status().isCreated()).get("id").asLong();
+        call(post(questions), student, Map.of("title", "e", "content", "e", "category", "CONCERN",
+                "homeworkId", homeworkId), status().isBadRequest());
+
+        JsonNode list = call(get(questions), teacher, null, status().isOk()).get("content");
+        assertThat(list.findValuesAsText("category"))
+                .containsExactlyInAnyOrder("GENERAL", "HOMEWORK", "HOMEWORK", "CONCERN");
+        assertThat(call(get("/api/notifications"), teacher, null, status().isOk()).get("content")
+                .findValuesAsText("message")).anyMatch(m -> m.contains("고민을 올렸습니다: d"));
+        // 같은 반 친구에게는 보이지 않는다
+        Cookie friend = login("cat2", "student-pass-1");
+        assertThat(call(get(questions), friend, null, status().isOk()).get("content")).isEmpty();
+        call(get("/api/questions/" + concernId), friend, null, status().isNotFound());
     }
 
     @Test

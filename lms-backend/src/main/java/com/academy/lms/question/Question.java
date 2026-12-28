@@ -58,13 +58,18 @@ public class Question extends BaseTimeEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
+    private QuestionCategory category;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
     private QuestionStatus status;
 
     protected Question() {
     }
 
-    public Question(Classroom classroom, Homework homework, Lecture lecture, Integer videoSeconds, Member student,
+    public Question(QuestionCategory category, Classroom classroom, Homework homework, Lecture lecture, Integer videoSeconds, Member student,
                     String title, String content) {
+        this.category = category;
         this.classroom = classroom;
         this.homework = homework;
         this.lecture = lecture;
@@ -85,6 +90,10 @@ public class Question extends BaseTimeEntity {
 
     public Long getId() {
         return id;
+    }
+
+    public QuestionCategory getCategory() {
+        return category;
     }
 
     public Classroom getClassroom() {

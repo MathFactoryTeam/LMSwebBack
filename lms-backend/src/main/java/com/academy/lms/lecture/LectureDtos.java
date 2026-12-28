@@ -42,14 +42,15 @@ public final class LectureDtos {
             @Size(max = 100) List<@Valid ChapterDto> chapters) {
     }
 
-    /** PLAY: 재생을 시작함, LEAVE: 재생 중에 화면을 벗어남 */
-    public enum WatchEvent { PLAY, LEAVE }
+    /** PLAY: 재생을 시작함, LEAVE: 재생 중에 화면을 벗어남, STAY: 강의 화면에 seconds 초 더 머묾 */
+    public enum WatchEvent { PLAY, LEAVE, STAY }
 
-    public record WatchRequest(@NotNull WatchEvent event) {
+    /** seconds 는 STAY 일 때만: 지난번에 보낸 뒤로 화면을 보고 있던 시간 */
+    public record WatchRequest(@NotNull WatchEvent event, @Min(1) @Max(600) Integer seconds) {
     }
 
     /** 선생님용 한 줄. lastPlayedAt 이 비어 있으면 아직 재생하지 않은 학생 */
-    public record WatchRow(Long studentId, String studentName, int leaveCount,
+    public record WatchRow(Long studentId, String studentName, int leaveCount, int staySeconds,
                            LocalDateTime lastPlayedAt, LocalDateTime lastLeftAt) {
     }
 

@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 public record QuestionSummary(
         Long id,
         String title,
+        QuestionCategory category,
         QuestionStatus status,
         Long studentId,
         String studentName,

@@ -58,15 +58,15 @@ public class LectureController {
         lectureService.delete(lectureId, me);
     }
 
-    /** 학생 화면이 보낸다: 재생 시작, 재생 중 화면 이탈 */
+    /** 학생 화면이 보낸다: 재생 시작, 재생 중 화면 이탈, 머문 시간 */
     @PostMapping("/api/lectures/{lectureId}/watch")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void watch(@AuthenticationPrincipal AuthMember me, @PathVariable Long lectureId,
                       @Valid @RequestBody WatchRequest request) {
-        watchService.record(lectureId, request.event(), me);
+        watchService.record(lectureId, request, me);
     }
 
-    /** 담당 선생님만: 학생별 재생 여부와 이탈 횟수 */
+    /** 담당 선생님만: 학생별 재생 여부, 이탈 횟수, 머문 시간 */
     @GetMapping("/api/lectures/{lectureId}/watches")
     public List<WatchRow> watches(@AuthenticationPrincipal AuthMember me, @PathVariable Long lectureId) {
         return watchService.list(lectureId, me);
