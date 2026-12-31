@@ -16,7 +16,7 @@ public final class HomeworkDtos {
             @NotBlank @Size(max = 200) String title,
             @Size(max = 20000) String description,
             SubmissionType submissionType,
-            @NotNull @Min(1) @Max(10) Integer maxPhotos,
+            @NotNull @Min(1) @Max(20) Integer maxPhotos,
             @NotNull LocalDateTime publishAt,
             @NotNull LocalDateTime dueAt,
             Boolean allowLate) {

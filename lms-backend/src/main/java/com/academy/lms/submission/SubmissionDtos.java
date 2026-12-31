@@ -23,7 +23,7 @@ public final class SubmissionDtos {
     public record FileSpec(@NotBlank String contentType, @NotNull @Positive Long sizeBytes) {
     }
 
-    public record UploadUrlsRequest(@NotEmpty @Size(max = 10) List<@Valid FileSpec> files) {
+    public record UploadUrlsRequest(@NotEmpty @Size(max = 20) List<@Valid FileSpec> files) {
     }
 
     public record UploadTarget(Long fileId, String uploadUrl, String method, Map<String, String> headers,

@@ -272,6 +272,42 @@ class PhotoHomeworkFlowTest {
         call(get("/api/students/" + studentId), teacher, null, status().isNotFound());
     }
 
+    /** 사진은 숙제 하나에 20장까지. DTO 검증과 DB 제약(V9)을 함께 확인한다 */
+    @Test
+    void upToTwentyPhotos() throws Exception {
+        Cookie admin = login("admin", "admin-pass-1234");
+        call(post("/api/members/teachers"), admin, Map.of(
+                "loginId", "teacher20p", "initialPassword", "teacher-pass-1",
+                "name", "teacher20p", "email", "teacher20p@example.com"), status().isCreated());
+        Cookie teacher = login("teacher20p", "teacher-pass-1");
+        call(post("/api/members/students"), teacher, Map.of(
+                "loginId", "photo20", "initialPassword", "student-pass-1", "name", "photo20"), status().isCreated());
+        long classroomId = call(post("/api/classrooms"), teacher, Map.of("name", "사진 20장 반"),
+                status().isCreated()).get("id").asLong();
+        call(post("/api/classrooms/" + classroomId + "/students"), teacher,
+                Map.of("loginIds", List.of("photo20")), status().isOk());
+
+        LocalDateTime now = LocalDateTime.now(SEOUL).truncatedTo(ChronoUnit.SECONDS);
+        String homeworks = "/api/classrooms/" + classroomId + "/homeworks";
+        call(post(homeworks), teacher, Map.of("title", "21장", "maxPhotos", 21,
+                "publishAt", now.minusHours(1).toString(), "dueAt", now.plusDays(1).toString()), status().isBadRequest());
+        long homeworkId = call(post(homeworks), teacher, Map.of("title", "20장", "maxPhotos", 20,
+                "publishAt", now.minusHours(1).toString(), "dueAt", now.plusDays(1).toString()),
+                status().isCreated()).get("id").asLong();
+
+        Cookie student = login("photo20", "student-pass-1");
+        String submission = "/api/homeworks/" + homeworkId + "/submission";
+        Map<String, Object> photo = Map.of("contentType", "image/jpeg", "sizeBytes", 1_000_000);
+        call(post(submission + "/upload-urls"), student,
+                Map.of("files", java.util.Collections.nCopies(21, photo)), status().isBadRequest());
+        JsonNode uploads = call(post(submission + "/upload-urls"), student,
+                Map.of("files", java.util.Collections.nCopies(20, photo)), status().isOk()).get("uploads");
+        for (JsonNode upload : uploads) {
+            storage.simulateUpload(upload.get("uploadUrl").asText(), 1_000_000, "image/jpeg");
+        }
+        assertThat(call(post(submission + "/complete"), student, null, status().isOk()).get("files")).hasSize(20);
+    }
+
     /** 유튜브 강의 올리기, 학생 보기, 다른 반 학생 차단, 학생 내보내기 */
     @Test
     void lecturesAndRemovingStudent() throws Exception {
