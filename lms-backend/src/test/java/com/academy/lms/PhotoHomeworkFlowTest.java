@@ -724,6 +724,85 @@ class PhotoHomeworkFlowTest {
         call(get("/api/questions/" + concernId), friend, null, status().isNotFound());
     }
 
+    /** 이름 바꾸기: 담당 선생님과 관리자만. 캐시에 남은 예전 이름도 바로 바뀐다 */
+    @Test
+    void renameClassroomAndStudent() throws Exception {
+        Cookie admin = login("admin", "admin-pass-1234");
+        for (String id : List.of("teacher13", "teacher14")) {
+            call(post("/api/members/teachers"), admin, Map.of(
+                    "loginId", id, "initialPassword", "teacher-pass-13",
+                    "name", id, "email", id + "@example.com"), status().isCreated());
+        }
+        Cookie teacher = login("teacher13", "teacher-pass-13");
+        Cookie other = login("teacher14", "teacher-pass-13");
+        long studentId = call(post("/api/members/students"), teacher, Map.of(
+                "loginId", "rename1", "initialPassword", "student-pass-1", "name", "옛이름"),
+                status().isCreated()).get("id").asLong();
+        long classroomId = call(post("/api/classrooms"), teacher, Map.of("name", "옛반"),
+                status().isCreated()).get("id").asLong();
+        String classroomUrl = "/api/classrooms/" + classroomId;
+        String studentUrl = "/api/members/students/" + studentId;
+
+        // 아직 내 반 학생이 아니면 바꿀 수 없다
+        call(patch(studentUrl), teacher, Map.of("name", "x"), status().isNotFound());
+        call(post(classroomUrl + "/students"), teacher, Map.of("loginIds", List.of("rename1")), status().isOk());
+        LocalDateTime now = LocalDateTime.now(SEOUL).truncatedTo(ChronoUnit.SECONDS);
+        call(post(classroomUrl + "/homeworks"), teacher, Map.of(
+                "title", "숙제", "maxPhotos", 1, "publishAt", now.minusHours(1).toString(),
+                "dueAt", now.plusDays(1).toString()), status().isCreated());
+
+        // 캐시를 먼저 채워 둔다
+        Cookie student = login("rename1", "student-pass-1");
+        JsonNode before = call(get("/api/dashboard"), student, null, status().isOk());
+        assertThat(before.get("me").get("name").asText()).isEqualTo("옛이름");
+        call(get("/api/public/classrooms"), null, null, status().isOk());
+        call(get(classroomUrl + "/homeworks"), student, null, status().isOk());
+
+        // 학생 본인과 다른 선생님은 바꿀 수 없다
+        call(patch(studentUrl), student, Map.of("name", "x"), status().isForbidden());
+        call(patch(classroomUrl), student, Map.of("name", "x"), status().isNotFound());
+        call(patch(studentUrl), other, Map.of("name", "x"), status().isNotFound());
+        call(patch(classroomUrl), other, Map.of("name", "x"), status().isNotFound());
+        // 빈 이름, 너무 긴 이름
+        call(patch(studentUrl), teacher, Map.of("name", "  "), status().isBadRequest());
+        call(patch(studentUrl), teacher, Map.of("name", "가".repeat(51)), status().isBadRequest());
+        call(patch(classroomUrl), teacher, Map.of("name", ""), status().isBadRequest());
+
+        assertThat(call(patch(studentUrl), teacher, Map.of("name", " 새이름 "), status().isOk())
+                .get("name").asText()).isEqualTo("새이름");
+        assertThat(call(patch(classroomUrl), teacher, Map.of("name", " 새반 "), status().isOk())
+                .get("name").asText()).isEqualTo("새반");
+        JsonNode after = call(get("/api/dashboard"), student, null, status().isOk());
+        assertThat(after.get("me").get("name").asText()).isEqualTo("새이름");
+        assertThat(after.get("upcomingHomeworks").get(0).get("homework").get("classroomName").asText()).isEqualTo("새반");
+        assertThat(call(get("/api/public/classrooms"), null, null, status().isOk()).findValuesAsText("name"))
+                .contains("새반").doesNotContain("옛반");
+        assertThat(call(get(classroomUrl + "/homeworks"), student, null, status().isOk())
+                .findValuesAsText("classroomName")).containsOnly("새반");
+        assertThat(call(get(classroomUrl + "/students"), teacher, null, status().isOk())
+                .get(0).get("name").asText()).isEqualTo("새이름");
+
+        // 관리자는 모든 반과 학생. 선생님 계정은 학생 이름 바꾸기로 건드릴 수 없다
+        call(patch(studentUrl), admin, Map.of("name", "관리자가바꿈"), status().isOk());
+        call(patch(classroomUrl), admin, Map.of("name", "관리자반"), status().isOk());
+        JsonNode teachers = call(get("/api/members/teachers"), admin, null, status().isOk());
+        assertThat(teachers.findValuesAsText("loginId")).contains("teacher13", "teacher14")
+                .doesNotContain("admin", "rename1");
+        long teacherId = -1;
+        for (JsonNode row : teachers) {
+            if (row.get("loginId").asText().equals("teacher13")) {
+                teacherId = row.get("id").asLong();
+            }
+        }
+        call(patch("/api/members/students/" + teacherId), admin, Map.of("name", "x"), status().isNotFound());
+
+        // 선생님 목록과 추가는 관리자만
+        call(get("/api/members/teachers"), teacher, null, status().isForbidden());
+        call(post("/api/members/teachers"), teacher, Map.of(
+                "loginId", "teacher15", "initialPassword", "teacher-pass-13",
+                "name", "x", "email", "x@example.com"), status().isForbidden());
+    }
+
     @Test
     void requestsWithoutLoginAreRejected() throws Exception {
         mvc.perform(get("/api/classrooms")).andExpect(status().isUnauthorized());

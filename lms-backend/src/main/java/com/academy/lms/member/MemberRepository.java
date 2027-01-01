@@ -16,6 +16,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     boolean existsByRole(Role role);
 
+    List<Member> findByRoleAndActiveTrueOrderByNameAscIdAsc(Role role);
+
     List<Member> findByLoginIdInAndRole(Collection<String> loginIds, Role role);
 
     /**

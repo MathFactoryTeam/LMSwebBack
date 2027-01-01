@@ -46,6 +46,10 @@ public class Classroom extends BaseTimeEntity {
         return teacher.getId().equals(memberId);
     }
 
+    public void rename(String newName) {
+        this.name = newName;
+    }
+
     public void softDelete(LocalDateTime now) {
         this.deletedAt = now;
     }

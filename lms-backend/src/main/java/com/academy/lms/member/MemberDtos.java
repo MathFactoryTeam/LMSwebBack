@@ -39,6 +39,18 @@ public final class MemberDtos {
             @NotBlank @Email @Size(max = 255) String email) {
     }
 
+    public record RenameStudentRequest(@NotBlank @Size(max = 50) String name) {
+    }
+
+    /** 관리자가 보는 선생님 목록 한 줄 */
+    public record TeacherRow(Long id, String loginId, String name, String email, LocalDateTime createdAt) {
+
+        public static TeacherRow from(Member teacher) {
+            return new TeacherRow(teacher.getId(), teacher.getLoginId(), teacher.getName(), teacher.getEmail(),
+                    teacher.getCreatedAt());
+        }
+    }
+
     /** 내 정보 화면. 선생님 메모는 들어 있지 않다 */
     public record ProfileView(String loginId, String name, Role role, String phone) {
 

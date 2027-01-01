@@ -122,6 +122,25 @@ public class HotCaches {
         AfterCommit.run(publicClassrooms::invalidateAll);
     }
 
+    /** 반 이름은 숙제 목록과 학생 대시보드에도 들어 있다 */
+    public void onClassroomRenamed(Long classroomId) {
+        AfterCommit.run(() -> {
+            classroomInfo.invalidate(classroomId);
+            classroomHomeworks.invalidate(classroomId);
+            homeworkInfo.invalidateAll();
+            upcoming.invalidateAll();
+            publicClassrooms.invalidateAll();
+        });
+    }
+
+    /** 학생 이름은 본인 정보와 내 제출 응답에 들어 있다 */
+    public void onStudentRenamed(Long studentId) {
+        AfterCommit.run(() -> {
+            me.invalidate(studentId);
+            mySubmission.invalidateAll();
+        });
+    }
+
     /** 반 삭제는 드물고 영향 범위가 넓으므로 관련 캐시를 모두 비운다 */
     public void onClassroomDeleted(Long classroomId) {
         AfterCommit.run(() -> {

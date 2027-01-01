@@ -6,6 +6,7 @@ import com.academy.lms.classroom.ClassroomDtos.EnrollRequest;
 import com.academy.lms.classroom.ClassroomDtos.EnrollResult;
 import com.academy.lms.global.security.AuthMember;
 import com.academy.lms.classroom.ClassroomDtos.CandidatePage;
+import com.academy.lms.classroom.ClassroomDtos.RenameClassroomRequest;
 import com.academy.lms.classroom.ClassroomDtos.StudentRow;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -14,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -42,6 +44,13 @@ public class ClassroomController {
     @GetMapping
     public List<ClassroomResponse> list(@AuthenticationPrincipal AuthMember me) {
         return classroomService.list(me);
+    }
+
+    /** 반 이름 바꾸기 (담당 선생님, 관리자) */
+    @PatchMapping("/{classroomId}")
+    public ClassroomResponse rename(@AuthenticationPrincipal AuthMember me, @PathVariable Long classroomId,
+                                    @Valid @RequestBody RenameClassroomRequest request) {
+        return classroomService.rename(classroomId, request, me);
     }
 
     @DeleteMapping("/{classroomId}")

@@ -77,6 +77,13 @@ docker run -d --name lms --env-file .env -v /opt/lms/wallet:/app/wallet:ro -p 12
 - `GET /api/classrooms/{id}/candidates?query=&from=`: 반에 넣을 학생 고르기. 가입한 활성 학생 중 이 반에 없는 학생을 이름순 최대 50명 (`hasMore`). `from` 은 내 다른 반 ID로 거르기 (내 반이 아니면 404). 고른 학생은 기존 `POST /api/classrooms/{id}/students` 로 넣는다.
 - `DELETE /api/classrooms/{id}/students/{studentId}`: 학생 내보내기. 수강 등록만 지우고 계정과 제출 기록은 남깁니다.
 
+## 이름 바꾸기와 선생님 추가
+
+- `PATCH /api/classrooms/{id}` `{name}`: 반 이름 바꾸기. 담당 선생님과 관리자. 내 반이 아니면 404.
+- `PATCH /api/members/students/{id}` `{name}`: 학생 이름 바꾸기. 관리자는 모든 학생, 선생님은 내 반 학생만 (아니면 404). 학생은 403.
+- `GET/POST /api/members/teachers`: 선생님 목록, 선생님 계정 추가. 관리자만.
+- 이미 보낸 알림 문구에는 바꾸기 전 이름이 그대로 남습니다.
+
 ## 휴대폰 번호와 선생님 메모
 
 - 가입할 때 휴대폰 번호가 필수입니다. 숫자만 저장하고(`01012345678`), `010-1234-5678` 처럼 하이픈을 넣어 보내도 됩니다.

@@ -6,6 +6,7 @@ import com.academy.lms.classroom.ClassroomDtos.ClassroomResponse;
 import com.academy.lms.classroom.ClassroomDtos.CreateClassroomRequest;
 import com.academy.lms.classroom.ClassroomDtos.EnrollRequest;
 import com.academy.lms.classroom.ClassroomDtos.EnrollResult;
+import com.academy.lms.classroom.ClassroomDtos.RenameClassroomRequest;
 import com.academy.lms.classroom.ClassroomDtos.StudentRow;
 import com.academy.lms.global.access.AccessGuard;
 import com.academy.lms.global.cache.HotCaches;
@@ -64,6 +65,14 @@ public class ClassroomService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         Classroom classroom = classroomRepository.save(new Classroom(request.name(), teacher));
         caches.onClassroomListChanged();
+        return ClassroomResponse.from(classroom);
+    }
+
+    /** 반 이름 바꾸기. 이미 보낸 알림 문구에는 예전 이름이 그대로 남는다 */
+    public ClassroomResponse rename(Long classroomId, RenameClassroomRequest request, AuthMember me) {
+        Classroom classroom = guard.ownedClassroom(classroomId, me);
+        classroom.rename(request.name().strip());
+        caches.onClassroomRenamed(classroomId);
         return ClassroomResponse.from(classroom);
     }
 

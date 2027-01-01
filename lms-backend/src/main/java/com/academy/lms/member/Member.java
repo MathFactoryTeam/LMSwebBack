@@ -82,6 +82,10 @@ public class Member extends BaseTimeEntity {
         this.passwordHash = newPasswordHash;
     }
 
+    public void rename(String newName) {
+        this.name = newName;
+    }
+
     /** 숫자만 남긴 번호를 받는다 (PhoneNumbers 로 검사한 값) */
     public void changePhone(String normalizedPhone) {
         this.phone = normalizedPhone;
