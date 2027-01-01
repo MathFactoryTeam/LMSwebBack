@@ -14,6 +14,9 @@ public final class ClassroomDtos {
     public record CreateClassroomRequest(@NotBlank @Size(max = 100) String name) {
     }
 
+    public record RenameClassroomRequest(@NotBlank @Size(max = 100) String name) {
+    }
+
     public record EnrollRequest(@NotEmpty @Size(max = 100) List<@NotBlank String> loginIds) {
     }
 

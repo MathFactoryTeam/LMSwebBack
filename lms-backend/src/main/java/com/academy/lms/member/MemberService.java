@@ -1,11 +1,17 @@
 package com.academy.lms.member;
 
+import com.academy.lms.classroom.EnrollmentRepository;
+import com.academy.lms.global.cache.HotCaches;
 import com.academy.lms.global.common.PhoneNumbers;
 import com.academy.lms.global.error.BusinessException;
 import com.academy.lms.global.error.ErrorCode;
+import com.academy.lms.global.security.AuthMember;
 import com.academy.lms.member.MemberDtos.CreateStudentRequest;
 import com.academy.lms.member.MemberDtos.CreateTeacherRequest;
 import com.academy.lms.member.MemberDtos.MemberResponse;
+import com.academy.lms.member.MemberDtos.RenameStudentRequest;
+import com.academy.lms.member.MemberDtos.TeacherRow;
+import java.util.List;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,11 +21,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemberService {
 
     private final MemberRepository memberRepository;
+    private final EnrollmentRepository enrollmentRepository;
     private final PasswordEncoder passwordEncoder;
+    private final HotCaches caches;
 
-    public MemberService(MemberRepository memberRepository, PasswordEncoder passwordEncoder) {
+    public MemberService(MemberRepository memberRepository, EnrollmentRepository enrollmentRepository,
+                         PasswordEncoder passwordEncoder, HotCaches caches) {
         this.memberRepository = memberRepository;
+        this.enrollmentRepository = enrollmentRepository;
         this.passwordEncoder = passwordEncoder;
+        this.caches = caches;
     }
 
     /** 학생 계정은 선생님이나 관리자가 만들고 초기 비밀번호를 알려 준다 */
@@ -36,6 +47,31 @@ public class MemberService {
         Member teacher = Member.teacher(request.loginId(), passwordEncoder.encode(request.initialPassword()),
                 request.name(), request.email());
         return MemberResponse.from(memberRepository.save(teacher));
+    }
+
+    @Transactional(readOnly = true)
+    public List<TeacherRow> teachers() {
+        return memberRepository.findByRoleAndActiveTrueOrderByNameAscIdAsc(Role.TEACHER).stream()
+                .map(TeacherRow::from)
+                .toList();
+    }
+
+    /**
+     * 학생 이름 바꾸기. 관리자는 모든 학생, 선생님은 내 반(삭제되지 않은 반)에 등록된 학생만.
+     * 조건이 안 맞으면 학생이 있는지조차 알 수 없게 404 를 돌려준다.
+     */
+    public MemberResponse renameStudent(Long studentId, RenameStudentRequest request, AuthMember me) {
+        boolean allowed = me.isAdmin() || (me.isTeacher()
+                && !enrollmentRepository.findClassroomNamesTaughtBy(studentId, me.id()).isEmpty());
+        if (!allowed) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        Member student = memberRepository.findById(studentId)
+                .filter(m -> m.getRole() == Role.STUDENT)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        student.rename(request.name().strip());
+        caches.onStudentRenamed(studentId);
+        return MemberResponse.from(student);
     }
 
     private void ensureLoginIdAvailable(String loginId) {
