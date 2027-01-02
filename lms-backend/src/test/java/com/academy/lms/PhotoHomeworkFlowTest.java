@@ -934,6 +934,51 @@ class PhotoHomeworkFlowTest {
         call(post(submission + "/complete"), student, null, status().isOk());
     }
 
+    /** 비밀번호를 잊은 학생: 담당 선생님이나 관리자가 초기화하고, 학생이 로그인해서 바꾼다 */
+    @Test
+    void resetStudentPassword() throws Exception {
+        Cookie admin = login("admin", "admin-pass-1234");
+        for (String id : List.of("teacher16", "teacher17")) {
+            call(post("/api/members/teachers"), admin, Map.of(
+                    "loginId", id, "initialPassword", "teacher-pass-16",
+                    "name", id, "email", id + "@example.com"), status().isCreated());
+        }
+        Cookie teacher = login("teacher16", "teacher-pass-16");
+        Cookie other = login("teacher17", "teacher-pass-16");
+        long studentId = call(post("/api/members/students"), teacher, Map.of(
+                "loginId", "forgot1", "initialPassword", "forgotten-pass", "name", "forgot1"),
+                status().isCreated()).get("id").asLong();
+        long classroomId = call(post("/api/classrooms"), teacher, Map.of("name", "초기화반"),
+                status().isCreated()).get("id").asLong();
+        String reset = "/api/members/students/" + studentId + "/password-reset";
+
+        // 내 반 학생이 아니거나, 학생 본인이거나, 로그인하지 않았으면 초기화할 수 없다
+        call(post(reset), teacher, null, status().isNotFound());
+        call(post("/api/classrooms/" + classroomId + "/students"), teacher,
+                Map.of("loginIds", List.of("forgot1")), status().isOk());
+        call(post(reset), other, null, status().isNotFound());
+        call(post(reset), login("forgot1", "forgotten-pass"), null, status().isForbidden());
+        call(post(reset), null, null, status().isUnauthorized());
+
+        assertThat(call(post(reset), teacher, null, status().isOk()).get("password").asText()).isEqualTo("a1234567");
+        call(post("/api/auth/login"), null, Map.of("loginId", "forgot1", "password", "forgotten-pass"),
+                status().isUnauthorized());
+
+        // 학생이 초기 비밀번호로 로그인해서 새 비밀번호로 바꾼다
+        Cookie student = login("forgot1", "a1234567");
+        call(patch("/api/auth/password"), student,
+                Map.of("currentPassword", "a1234567", "newPassword", "my-new-pass"), status().isNoContent());
+        login("forgot1", "my-new-pass");
+        call(post("/api/auth/login"), null, Map.of("loginId", "forgot1", "password", "a1234567"),
+                status().isUnauthorized());
+
+        // 관리자는 모든 학생. 선생님 비밀번호는 이 기능으로 바꿀 수 없다
+        call(post(reset), admin, null, status().isOk());
+        login("forgot1", "a1234567");
+        long teacherId = call(get("/api/auth/me"), teacher, null, status().isOk()).get("id").asLong();
+        call(post("/api/members/students/" + teacherId + "/password-reset"), admin, null, status().isNotFound());
+    }
+
     @Test
     void requestsWithoutLoginAreRejected() throws Exception {
         mvc.perform(get("/api/classrooms")).andExpect(status().isUnauthorized());

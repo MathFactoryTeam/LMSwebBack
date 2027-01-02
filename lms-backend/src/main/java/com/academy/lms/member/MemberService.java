@@ -9,9 +9,12 @@ import com.academy.lms.global.security.AuthMember;
 import com.academy.lms.member.MemberDtos.CreateStudentRequest;
 import com.academy.lms.member.MemberDtos.CreateTeacherRequest;
 import com.academy.lms.member.MemberDtos.MemberResponse;
+import com.academy.lms.member.MemberDtos.PasswordResetResult;
 import com.academy.lms.member.MemberDtos.RenameStudentRequest;
 import com.academy.lms.member.MemberDtos.TeacherRow;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +22,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class MemberService {
+
+    private static final Logger log = LoggerFactory.getLogger(MemberService.class);
+    /** 비밀번호를 잊은 학생에게 주는 초기 비밀번호. 학생은 로그인한 뒤 내 정보에서 바꾼다 */
+    private static final String RESET_PASSWORD = "a1234567";
 
     private final MemberRepository memberRepository;
     private final EnrollmentRepository enrollmentRepository;
@@ -56,22 +63,33 @@ public class MemberService {
                 .toList();
     }
 
+    public MemberResponse renameStudent(Long studentId, RenameStudentRequest request, AuthMember me) {
+        Member student = managedStudent(studentId, me);
+        student.rename(request.name().strip());
+        caches.onStudentRenamed(studentId);
+        return MemberResponse.from(student);
+    }
+
+    public PasswordResetResult resetStudentPassword(Long studentId, AuthMember me) {
+        Member student = managedStudent(studentId, me);
+        student.changePassword(passwordEncoder.encode(RESET_PASSWORD));
+        log.info("학생 비밀번호 초기화: studentId={} by={} ({})", studentId, me.id(), me.role());
+        return new PasswordResetResult(RESET_PASSWORD);
+    }
+
     /**
-     * 학생 이름 바꾸기. 관리자는 모든 학생, 선생님은 내 반(삭제되지 않은 반)에 등록된 학생만.
+     * 내가 관리하는 학생: 관리자는 모든 학생, 선생님은 내 반(삭제되지 않은 반)에 등록된 학생만.
      * 조건이 안 맞으면 학생이 있는지조차 알 수 없게 404 를 돌려준다.
      */
-    public MemberResponse renameStudent(Long studentId, RenameStudentRequest request, AuthMember me) {
+    private Member managedStudent(Long studentId, AuthMember me) {
         boolean allowed = me.isAdmin() || (me.isTeacher()
                 && !enrollmentRepository.findClassroomNamesTaughtBy(studentId, me.id()).isEmpty());
         if (!allowed) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
-        Member student = memberRepository.findById(studentId)
+        return memberRepository.findById(studentId)
                 .filter(m -> m.getRole() == Role.STUDENT)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        student.rename(request.name().strip());
-        caches.onStudentRenamed(studentId);
-        return MemberResponse.from(student);
     }
 
     private void ensureLoginIdAvailable(String loginId) {
