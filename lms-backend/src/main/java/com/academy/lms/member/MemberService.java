@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemberService {
 
     private static final Logger log = LoggerFactory.getLogger(MemberService.class);
-    /** 비밀번호를 잊은 학생에게 주는 초기 비밀번호. 학생은 로그인한 뒤 내 정보에서 바꾼다 */
+    /** 비밀번호를 잊은 학생에게 주는 초기 비밀번호. 학생이 로그인하면 바꾸라는 안내가 뜬다 */
     private static final String RESET_PASSWORD = "a1234567";
 
     private final MemberRepository memberRepository;
@@ -72,7 +72,8 @@ public class MemberService {
 
     public PasswordResetResult resetStudentPassword(Long studentId, AuthMember me) {
         Member student = managedStudent(studentId, me);
-        student.changePassword(passwordEncoder.encode(RESET_PASSWORD));
+        student.resetPassword(passwordEncoder.encode(RESET_PASSWORD));
+        caches.onPasswordChanged(studentId);
         log.info("학생 비밀번호 초기화: studentId={} by={} ({})", studentId, me.id(), me.role());
         return new PasswordResetResult(RESET_PASSWORD);
     }

@@ -51,6 +51,11 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false)
     private boolean active = true;
 
+    /** 초기화한 비밀번호를 아직 쓰고 있다. 학생이 직접 바꾸면 풀린다 */
+    @Convert(converter = NumericBooleanConverter.class)
+    @Column(name = "password_reset", nullable = false)
+    private boolean passwordReset = false;
+
     protected Member() {
     }
 
@@ -80,6 +85,13 @@ public class Member extends BaseTimeEntity {
 
     public void changePassword(String newPasswordHash) {
         this.passwordHash = newPasswordHash;
+        this.passwordReset = false;
+    }
+
+    /** 선생님이나 관리자가 초기 비밀번호로 되돌린다 */
+    public void resetPassword(String resetPasswordHash) {
+        this.passwordHash = resetPasswordHash;
+        this.passwordReset = true;
     }
 
     public void rename(String newName) {
@@ -125,5 +137,9 @@ public class Member extends BaseTimeEntity {
 
     public boolean isActive() {
         return active;
+    }
+
+    public boolean isPasswordReset() {
+        return passwordReset;
     }
 }

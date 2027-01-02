@@ -67,10 +67,12 @@ public final class MemberDtos {
     public record UpdateProfileRequest(@NotBlank @Size(max = 20) String phone) {
     }
 
-    public record MemberResponse(Long id, String loginId, String name, Role role) {
+    /** passwordReset: 초기화한 비밀번호를 아직 쓰고 있어, 화면에서 바꾸라고 안내해야 한다 */
+    public record MemberResponse(Long id, String loginId, String name, Role role, boolean passwordReset) {
 
         public static MemberResponse from(Member member) {
-            return new MemberResponse(member.getId(), member.getLoginId(), member.getName(), member.getRole());
+            return new MemberResponse(member.getId(), member.getLoginId(), member.getName(), member.getRole(),
+                    member.isPasswordReset());
         }
     }
 }

@@ -96,7 +96,7 @@ docker run -d --name lms --env-file .env -v /opt/lms/wallet:/app/wallet:ro -p 12
 
 - `PATCH /api/classrooms/{id}` `{name}`: 반 이름 바꾸기. 담당 선생님과 관리자. 내 반이 아니면 404.
 - `PATCH /api/members/students/{id}` `{name}`: 학생 이름 바꾸기. 관리자는 모든 학생, 선생님은 내 반 학생만 (아니면 404). 학생은 403.
-- `POST /api/members/students/{id}/password-reset`: 학생 비밀번호를 정해진 초기 비밀번호로 바꾸고 `{password}` 로 돌려준다. 권한은 이름 바꾸기와 같다. 학생은 로그인한 뒤 `PATCH /api/auth/password` 로 바꾼다.
+- `POST /api/members/students/{id}/password-reset`: 학생 비밀번호를 정해진 초기 비밀번호로 바꾸고 `{password}` 로 돌려준다. 권한은 이름 바꾸기와 같다. 학생이 `PATCH /api/auth/password` 로 바꿀 때까지 `/api/dashboard` 의 `me.passwordReset` 이 true 이고, 화면은 로그인하자마자 바꾸라고 안내한다.
 - `GET/POST /api/members/teachers`: 선생님 목록, 선생님 계정 추가. 관리자만.
 - 이미 보낸 알림 문구에는 바꾸기 전 이름이 그대로 남습니다.
 

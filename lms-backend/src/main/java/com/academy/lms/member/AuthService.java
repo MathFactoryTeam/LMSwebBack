@@ -87,6 +87,11 @@ public class AuthService {
         if (!passwordEncoder.matches(request.currentPassword(), member.getPasswordHash())) {
             throw new BusinessException(ErrorCode.INVALID_PASSWORD);
         }
+        // 같은 비밀번호로 "바꾸면" 초기 비밀번호를 그대로 쓰면서 안내만 사라진다
+        if (request.newPassword().equals(request.currentPassword())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "지금 비밀번호와 다른 비밀번호를 적어 주세요.");
+        }
         member.changePassword(passwordEncoder.encode(request.newPassword()));
+        caches.onPasswordChanged(me.id());
     }
 }

@@ -964,19 +964,29 @@ class PhotoHomeworkFlowTest {
         call(post("/api/auth/login"), null, Map.of("loginId", "forgot1", "password", "forgotten-pass"),
                 status().isUnauthorized());
 
-        // 학생이 초기 비밀번호로 로그인해서 새 비밀번호로 바꾼다
+        // 학생이 초기 비밀번호로 로그인해서 새 비밀번호로 바꾼다. 바꿀 때까지 안내 표시(passwordReset)가 켜져 있다
         Cookie student = login("forgot1", "a1234567");
+        assertThat(passwordReset(student)).isTrue();
+        call(patch("/api/auth/password"), student,
+                Map.of("currentPassword", "a1234567", "newPassword", "a1234567"), status().isBadRequest());
+        assertThat(passwordReset(student)).isTrue();
         call(patch("/api/auth/password"), student,
                 Map.of("currentPassword", "a1234567", "newPassword", "my-new-pass"), status().isNoContent());
+        assertThat(passwordReset(student)).isFalse();
         login("forgot1", "my-new-pass");
         call(post("/api/auth/login"), null, Map.of("loginId", "forgot1", "password", "a1234567"),
                 status().isUnauthorized());
 
         // 관리자는 모든 학생. 선생님 비밀번호는 이 기능으로 바꿀 수 없다
         call(post(reset), admin, null, status().isOk());
+        assertThat(passwordReset(student)).isTrue();
         login("forgot1", "a1234567");
         long teacherId = call(get("/api/auth/me"), teacher, null, status().isOk()).get("id").asLong();
         call(post("/api/members/students/" + teacherId + "/password-reset"), admin, null, status().isNotFound());
+    }
+
+    private boolean passwordReset(Cookie member) throws Exception {
+        return call(get("/api/dashboard"), member, null, status().isOk()).get("me").get("passwordReset").asBoolean();
     }
 
     @Test

@@ -141,6 +141,11 @@ public class HotCaches {
         });
     }
 
+    /** 내 정보에 비밀번호 초기화 여부가 들어 있다 */
+    public void onPasswordChanged(Long memberId) {
+        AfterCommit.run(() -> me.invalidate(memberId));
+    }
+
     /** 반 삭제는 드물고 영향 범위가 넓으므로 관련 캐시를 모두 비운다 */
     public void onClassroomDeleted(Long classroomId) {
         AfterCommit.run(() -> {
