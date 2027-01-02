@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "answer")
@@ -34,6 +35,14 @@ public class Answer extends BaseTimeEntity {
     @Column(nullable = false)
     private String content;
 
+    /** 학생이 이 답변을 처음 확인한 시각 */
+    @Column(name = "seen_at")
+    private LocalDateTime seenAt;
+
+    /** 확인 여부를 기록하는 답변인지 (1). 기능이 생기기 전 답변은 0 */
+    @Column(name = "seen_tracked", nullable = false, updatable = false)
+    private int seenTracked;
+
     protected Answer() {
     }
 
@@ -41,6 +50,7 @@ public class Answer extends BaseTimeEntity {
         this.question = question;
         this.teacher = teacher;
         this.content = content;
+        this.seenTracked = 1;
     }
 
     public Long getId() {
@@ -57,5 +67,13 @@ public class Answer extends BaseTimeEntity {
 
     public String getContent() {
         return content;
+    }
+
+    public LocalDateTime getSeenAt() {
+        return seenAt;
+    }
+
+    public boolean isSeenTracked() {
+        return seenTracked == 1;
     }
 }

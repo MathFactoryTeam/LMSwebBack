@@ -4,6 +4,7 @@ import com.academy.lms.global.common.PageResponse;
 import com.academy.lms.global.security.AuthMember;
 import com.academy.lms.question.QuestionDtos.AnswerRequest;
 import com.academy.lms.question.QuestionDtos.AnswerView;
+import com.academy.lms.question.QuestionDtos.AnswersSeenRequest;
 import com.academy.lms.question.QuestionDtos.QuestionDetail;
 import com.academy.lms.question.QuestionDtos.QuestionRequest;
 import jakarta.validation.Valid;
@@ -59,5 +60,13 @@ public class QuestionController {
     public AnswerView answer(@AuthenticationPrincipal AuthMember me, @PathVariable Long questionId,
                              @Valid @RequestBody AnswerRequest request) {
         return questionService.answer(questionId, request, me);
+    }
+
+    /** 질문한 학생이 답변을 확인했다고 기록한다 */
+    @PostMapping("/api/questions/{questionId}/answers/seen")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void answersSeen(@AuthenticationPrincipal AuthMember me, @PathVariable Long questionId,
+                            @Valid @RequestBody AnswersSeenRequest request) {
+        questionService.markAnswersSeen(questionId, request, me);
     }
 }

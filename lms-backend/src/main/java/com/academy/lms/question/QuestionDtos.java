@@ -4,6 +4,7 @@ import com.academy.lms.lecture.LectureDtos;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -30,11 +31,17 @@ public final class QuestionDtos {
     public record AnswerRequest(@NotBlank @Size(max = 5000) String content) {
     }
 
-    public record AnswerView(Long id, String teacherName, String content, LocalDateTime createdAt) {
+    /** 학생이 화면에서 본 마지막 답변. 그 사이 새로 달린 답변까지 확인한 것으로 치지 않기 위해 받는다 */
+    public record AnswersSeenRequest(@NotNull Long lastAnswerId) {
+    }
+
+    /** seenAt: 학생이 처음 확인한 시각. seenTracked 가 false 이고 seenAt 도 없으면 확인 여부를 알 수 없는 옛 답변이다 */
+    public record AnswerView(Long id, String teacherName, String content, LocalDateTime createdAt,
+                             LocalDateTime seenAt, boolean seenTracked) {
 
         public static AnswerView from(Answer answer) {
             return new AnswerView(answer.getId(), answer.getTeacher().getName(), answer.getContent(),
-                    answer.getCreatedAt());
+                    answer.getCreatedAt(), answer.getSeenAt(), answer.isSeenTracked());
         }
     }
 

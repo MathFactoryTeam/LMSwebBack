@@ -20,6 +20,7 @@ import com.academy.lms.notification.NotificationType;
 import com.academy.lms.notification.TargetType;
 import com.academy.lms.question.QuestionDtos.AnswerRequest;
 import com.academy.lms.question.QuestionDtos.AnswerView;
+import com.academy.lms.question.QuestionDtos.AnswersSeenRequest;
 import com.academy.lms.question.QuestionDtos.QuestionDetail;
 import com.academy.lms.question.QuestionDtos.QuestionRequest;
 import java.time.Clock;
@@ -131,6 +132,15 @@ public class QuestionService {
                 TargetType.QUESTION, question.getId(),
                 "질문 '%s'에 답변이 달렸습니다.".formatted(question.getTitle()), EmailPolicy.NONE);
         return AnswerView.from(answer);
+    }
+
+    /** 질문한 학생이 답변을 화면에서 봤을 때 부른다 */
+    public void markAnswersSeen(Long questionId, AnswersSeenRequest request, AuthMember me) {
+        if (!me.isStudent()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        guard.readableQuestion(questionId, me);
+        answerRepository.markSeen(questionId, request.lastAnswerId(), LocalDateTime.now(clock));
     }
 
     private Homework resolveHomework(Long classroomId, Long homeworkId) {

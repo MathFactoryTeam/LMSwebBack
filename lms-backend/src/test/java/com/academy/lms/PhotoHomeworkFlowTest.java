@@ -142,6 +142,30 @@ class PhotoHomeworkFlowTest {
         assertThat(question.get("status").asText()).isEqualTo("ANSWERED");
         assertThat(question.get("answers")).hasSize(1);
 
+        // 답변 확인 여부: 조회만으로는 남지 않고, 질문한 학생이 확인했다고 보낸 답변까지만 남는다
+        String seen = "/api/questions/" + questionId + "/answers/seen";
+        String questionList = "/api/classrooms/" + classroomId + "/questions";
+        long firstAnswer = question.get("answers").get(0).get("id").asLong();
+        assertThat(question.get("answers").get(0).get("seenTracked").asBoolean()).isTrue();
+        assertThat(question.get("answers").get(0).get("seenAt").isNull()).isTrue();
+        call(post("/api/questions/" + questionId + "/answers"), teacher,
+                Map.of("content", "예시도 하나 더 볼게요."), status().isCreated());
+        assertThat(call(get(questionList), teacher, null, status().isOk())
+                .get("content").get(0).get("unseenAnswerCount").asInt()).isEqualTo(2);
+        call(post(seen), student2, Map.of("lastAnswerId", firstAnswer), status().isNotFound());
+        call(post(seen), teacher, Map.of("lastAnswerId", firstAnswer), status().isForbidden());
+        call(post(seen), student1, Map.of("lastAnswerId", firstAnswer), status().isNoContent());
+        JsonNode answers = call(get("/api/questions/" + questionId), teacher, null, status().isOk()).get("answers");
+        String seenAt = answers.get(0).get("seenAt").asText();
+        assertThat(answers.get(0).get("seenAt").isNull()).isFalse();
+        assertThat(answers.get(1).get("seenAt").isNull()).isTrue();
+        assertThat(call(get(questionList), teacher, null, status().isOk())
+                .get("content").get(0).get("unseenAnswerCount").asInt()).isEqualTo(1);
+        // 다시 봐도 처음 확인한 시각은 그대로다
+        call(post(seen), student1, Map.of("lastAnswerId", firstAnswer), status().isNoContent());
+        assertThat(call(get("/api/questions/" + questionId), teacher, null, status().isOk())
+                .get("answers").get(0).get("seenAt").asText()).isEqualTo(seenAt);
+
         // 학생은 선생님 API를 쓸 수 없다
         call(post("/api/members/students"), student1, Map.of(
                 "loginId", "hacker", "initialPassword", "student-pass-1", "name", "x"), status().isForbidden());

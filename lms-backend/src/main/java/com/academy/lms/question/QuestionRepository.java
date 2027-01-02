@@ -14,7 +14,8 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
     /** 숙제가 없는 질문도 나와야 하므로 homework 는 left join */
     String SUMMARY = """
             select new com.academy.lms.question.QuestionSummary(
-                q.id, q.title, q.category, q.status, s.id, s.name, h.id, l.id, q.videoSeconds, q.createdAt)
+                q.id, q.title, q.category, q.status, s.id, s.name, h.id, l.id, q.videoSeconds, q.createdAt,
+                (select count(a) from Answer a where a.question = q and a.seenTracked = 1 and a.seenAt is null))
             from Question q join q.student s left join q.homework h left join q.lecture l
             """;
 
