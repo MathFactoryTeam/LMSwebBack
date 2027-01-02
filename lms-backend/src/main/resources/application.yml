@@ -2,6 +2,9 @@
 spring:
   application:
     name: lms-backend
+  lifecycle:
+    # 배포로 꺼질 때, 챗봇 답변(최대 120초)까지 마치고 꺼진다
+    timeout-per-shutdown-phase: 130s
   datasource:
     # 예) jdbc:oracle:thin:@omrdb_tp?TNS_ADMIN=/app/wallet
     url: ${DB_URL}

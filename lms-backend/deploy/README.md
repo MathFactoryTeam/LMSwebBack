@@ -4,7 +4,7 @@
 브라우저 ──> journey-archive.vercel.app (Next.js)
                  │  /api/* 를 서버로 중계 (rewrite)
                  ▼
-          https://<IP>.sslip.io  Nginx :443 ──> Spring :8080 (127.0.0.1만)
+          https://<IP>.sslip.io  Nginx :443 ──> Spring :8080 또는 :8081 (127.0.0.1만)
                                                    ├─> Autonomous DB (지갑)
                                                    ├─> S3 사진 버킷 (업로드·조회는 브라우저 ↔ S3 직접)
                                                    └─> Anthropic API (챗봇)
@@ -34,7 +34,21 @@ cd lms-backend
 bash deploy/deploy.sh <IP>
 ```
 
-소스를 묶어 서버에서 Docker 이미지로 빌드하고 컨테이너를 바꿔 띄운 뒤, `/actuator/health` 가 `UP` 인지 확인한다.
+소스를 묶어 서버에서 Docker 이미지로 빌드하고, 접속을 끊지 않고 새 버전으로 넘긴다 (블루그린).
+
+1. 비어 있는 자리(`lms-blue` 8080 / `lms-green` 8081)에 새 버전을 띄운다. 그동안 지금 버전이 계속 접속을 받는다.
+2. `/actuator/health` 가 `UP` 이면 접속을 새 자리로 넘긴다 (`/etc/nginx/lms-green-active` 파일이 있으면 green, 없으면 blue. Nginx 를 다시 읽지 않는다). `UP` 이 안 되면 넘기지 않고 끝낸다.
+3. 옛 버전은 처리 중인 요청을 마친 뒤 꺼지고, 되돌릴 수 있게 남는다.
+
+방금 배포한 버전에 문제가 있으면 직전 버전으로 되돌린다 (DB 변경은 되돌리지 않는다):
+
+```bash
+bash deploy/rollback.sh <IP>
+```
+
+**DB 마이그레이션은 직전 버전이 그대로 돌아가게 쓴다.** 넘기는 동안 두 버전이 같은 DB를 쓰기 때문이다.
+컬럼 추가는 NULL 허용이거나 DEFAULT 를 준다. 컬럼을 지우거나 이름을 바꾸는 일은, 새 버전이 그 컬럼을 안 쓰게 먼저 배포하고 다음 배포에서 한다.
+
 커밋하지 않은 변경도 함께 올라가고, `.gitignore` 에 걸린 파일(.env, secrets/, wallet/)은 올라가지 않는다.
 
 ## .env 체크리스트
@@ -53,4 +67,4 @@ bash deploy/deploy.sh <IP>
 
 - 프론트가 중계하므로 서버가 보는 접속 IP는 Vercel 서버의 IP다. IP 기준 요청 제한(Nginx, 로그인)은 사용자 전체가 나눠 쓰게 되지만, 50명 규모에서는 한도가 넉넉하다.
 - HTTPS 인증서는 90일마다 자동 갱신된다. 갱신할 때 Nginx 가 몇 초 멈춘다.
-- 서버 로그: `ssh -i ~/.ssh/oci_lms ubuntu@<IP> 'sudo docker logs --tail 200 lms'`
+- 서버 로그: `ssh -i ~/.ssh/oci_lms ubuntu@<IP> 'sudo docker logs --tail 200 $(sudo docker ps -qf name=lms-)'`
