@@ -42,6 +42,10 @@ public final class MemberDtos {
     public record RenameStudentRequest(@NotBlank @Size(max = 50) String name) {
     }
 
+    /** 초기화한 비밀번호. 선생님이 학생에게 알려 준다 */
+    public record PasswordResetResult(String password) {
+    }
+
     /** 관리자가 보는 선생님 목록 한 줄 */
     public record TeacherRow(Long id, String loginId, String name, String email, LocalDateTime createdAt) {
 

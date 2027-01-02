@@ -4,6 +4,7 @@ import com.academy.lms.global.security.AuthMember;
 import com.academy.lms.member.MemberDtos.CreateStudentRequest;
 import com.academy.lms.member.MemberDtos.CreateTeacherRequest;
 import com.academy.lms.member.MemberDtos.MemberResponse;
+import com.academy.lms.member.MemberDtos.PasswordResetResult;
 import com.academy.lms.member.MemberDtos.RenameStudentRequest;
 import com.academy.lms.member.MemberDtos.TeacherRow;
 import jakarta.validation.Valid;
@@ -19,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 역할 검사는 SecurityConfig 에서 한다 (학생 생성, 이름 변경: 선생님, 관리자 / 선생님 생성, 목록: 관리자) */
+/** 역할 검사는 SecurityConfig 에서 한다 (학생 생성, 이름 변경, 비밀번호 초기화: 선생님, 관리자 / 선생님 생성, 목록: 관리자) */
 @RestController
 @RequestMapping("/api/members")
 public class MemberController {
@@ -41,6 +42,13 @@ public class MemberController {
     public MemberResponse renameStudent(@AuthenticationPrincipal AuthMember me, @PathVariable Long studentId,
                                         @Valid @RequestBody RenameStudentRequest request) {
         return memberService.renameStudent(studentId, request, me);
+    }
+
+    /** 학생 비밀번호 초기화. 선생님은 내 반 학생만, 관리자는 모든 학생 */
+    @PostMapping("/students/{studentId}/password-reset")
+    public PasswordResetResult resetStudentPassword(@AuthenticationPrincipal AuthMember me,
+                                                    @PathVariable Long studentId) {
+        return memberService.resetStudentPassword(studentId, me);
     }
 
     @GetMapping("/teachers")
