@@ -67,6 +67,21 @@ docker run -d --name lms --env-file .env -v /opt/lms/wallet:/app/wallet:ro -p 12
 3. 모두 올린 뒤 `POST /api/homeworks/{id}/submission/complete` 를 호출합니다.
 4. 완료 응답에 `rejectedFileIds` 가 있으면 크기나 형식이 맞지 않아 지운 사진입니다.
 
+## 선생님 휴대폰 알림 (웹 푸시)
+
+학생이 질문, 숙제, 가입 요청을 올리면 사이트 알림이 저장되고, 커밋된 뒤 반 담당 선생님이 알림을 켠 기기로 푸시를 보냅니다 (`notification/push`).
+
+- 아이폰은 iOS 16.4 이상에서 LMS 를 홈 화면에 추가하고, 그 아이콘으로 열어 내 정보 > 휴대폰 알림에서 켭니다.
+- `GET/PUT /api/push/settings`: 종류별 켜고 끄기, 학생 이름 표시 (기본: 질문과 제출만 켬, 이름 숨김).
+- `POST /api/push/devices` 기기 등록, `/devices/status` 확인, `/devices/remove` 해제, `/devices/test` 시험 발송. 선생님만 쓸 수 있습니다.
+- 서명 키(VAPID)는 서버가 처음에 한 번 만들어 `push_server_key` 에 둡니다. 이 행을 지우면 모든 기기가 알림을 다시 켜야 합니다.
+- 본문은 기기만 풀 수 있게 암호화합니다 (RFC 8291). 등록할 수 있는 주소는 Apple, Google, Mozilla, Microsoft 푸시 서버뿐입니다 (`PushEndpoints`).
+- 로컬 프로필에서는 보내지 않고 로그로만 남깁니다 (`app.push.provider: log`).
+
+## 답변 확인 여부
+
+학생이 답변을 화면에서 보면 `POST /api/questions/{id}/answers/seen` 으로 처음 본 시각을 남기고, 선생님 화면에 보여 줍니다. 이 기능이 생기기 전 답변은 `seenTracked: false` 입니다.
+
 ## 강의(유튜브)와 학생 내보내기
 
 - `GET/POST /api/classrooms/{id}/lectures`, `GET/PUT/DELETE /api/lectures/{id}`

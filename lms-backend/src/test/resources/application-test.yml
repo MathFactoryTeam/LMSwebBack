@@ -24,6 +24,8 @@ app:
     from: noreply@example.com
     frontend-url: http://localhost:3000
     digest-cron: "-"
+  push:
+    provider: fake
   chat:
     provider: fake
   bootstrap:

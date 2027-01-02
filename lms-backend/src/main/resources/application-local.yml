@@ -24,6 +24,9 @@ app:
     provider: log
     from: ${MAIL_FROM:noreply@localhost}
     frontend-url: http://localhost:3000
+  push:
+    # 휴대폰 알림은 보내지 않고 로그로만 찍는다
+    provider: log
   bootstrap:
     # 관리자가 한 명도 없을 때만 만든다. 이 계정으로 선생님 계정을 만든다
     admin-login-id: ${ADMIN_LOGIN_ID:admin}

@@ -44,6 +44,8 @@ public class NotificationService {
         if (emailPolicy == EmailPolicy.IMMEDIATE) {
             events.publishEvent(new NotificationCreatedEvent(notification.getId()));
         }
+        events.publishEvent(new NotificationSavedEvent(notification.getId(), recipientId, type, targetType, targetId,
+                message));
         caches.onNotificationChanged(recipientId);
         return notification;
     }

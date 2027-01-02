@@ -1,6 +1,7 @@
 package com.academy.lms;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -9,10 +10,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.academy.lms.TestBeans.InMemoryFileStorage;
+import com.academy.lms.TestBeans.RecordingPushSender;
+import com.academy.lms.notification.push.PushDtos.PushMessage;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
@@ -51,6 +55,9 @@ class PhotoHomeworkFlowTest {
 
     @Autowired
     InMemoryFileStorage storage;
+
+    @Autowired
+    RecordingPushSender push;
 
     @Test
     void photoHomeworkFlow() throws Exception {
@@ -825,6 +832,106 @@ class PhotoHomeworkFlowTest {
         call(post("/api/members/teachers"), teacher, Map.of(
                 "loginId", "teacher15", "initialPassword", "teacher-pass-13",
                 "name", "x", "email", "x@example.com"), status().isForbidden());
+    }
+
+    /** 휴대폰 알림: 기기 등록, 종류별 켜고 끄기, 이름 숨김, 로그아웃한 기기와 사라진 기기 */
+    @Test
+    void phonePushForTeacher() throws Exception {
+        Cookie admin = login("admin", "admin-pass-1234");
+        for (String id : List.of("teacherpush", "teacherpush2")) {
+            call(post("/api/members/teachers"), admin, Map.of("loginId", id, "initialPassword", "teacher-pass-1",
+                    "name", id, "email", id + "@example.com"), status().isCreated());
+        }
+        Cookie teacher = login("teacherpush", "teacher-pass-1");
+        Cookie other = login("teacherpush2", "teacher-pass-1");
+        call(post("/api/members/students"), teacher, Map.of(
+                "loginId", "pushkid", "initialPassword", "student-pass-1", "name", "홍길동"), status().isCreated());
+        long classroomId = call(post("/api/classrooms"), teacher, Map.of("name", "푸시반"), status().isCreated())
+                .get("id").asLong();
+        call(post("/api/classrooms/" + classroomId + "/students"), teacher, Map.of("loginIds", List.of("pushkid")),
+                status().isOk());
+        Cookie student = login("pushkid", "student-pass-1");
+
+        // 선생님만 쓴다. 기본값은 질문과 제출만 켜짐, 이름 숨김
+        call(get("/api/push/settings"), student, null, status().isForbidden());
+        JsonNode settings = call(get("/api/push/settings"), teacher, null, status().isOk());
+        assertThat(settings.get("publicKey").asText()).hasSize(87);
+        assertThat(settings.get("questionOn").asBoolean()).isTrue();
+        assertThat(settings.get("submissionOn").asBoolean()).isTrue();
+        assertThat(settings.get("signupOn").asBoolean()).isFalse();
+        assertThat(settings.get("showDetail").asBoolean()).isFalse();
+        assertThat(call(get("/api/push/settings"), other, null, status().isOk()).get("publicKey"))
+                .isEqualTo(settings.get("publicKey"));
+
+        // 푸시 서버가 아닌 주소와 잘못된 키는 받지 않는다
+        String key = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
+        String auth = "BTBZMqHH6r4Tts7J_aSIgg";
+        for (String bad : List.of("http://web.push.apple.com/a", "https://127.0.0.1/a", "https://evil.com/.push.apple.com",
+                "https://web.push.apple.com.evil.com/a", "https://web.push.apple.com:8080/a")) {
+            call(post("/api/push/devices"), teacher, Map.of("endpoint", bad, "p256dh", key, "auth", auth),
+                    status().isBadRequest());
+        }
+        String phone = "https://web.push.apple.com/phone-1";
+        call(post("/api/push/devices"), teacher, Map.of("endpoint", phone, "p256dh", key.replace("iw4", "iw8"),
+                "auth", auth), status().isBadRequest());
+
+        // 두 번 켜도 알림은 한 번만 온다
+        for (int i = 0; i < 2; i++) {
+            call(post("/api/push/devices"), teacher, Map.of("endpoint", phone, "p256dh", key, "auth", auth),
+                    status().isNoContent());
+        }
+        assertThat(call(post("/api/push/devices/status"), teacher, Map.of("endpoint", phone), status().isOk())
+                .get("registered").asBoolean()).isTrue();
+        assertThat(call(post("/api/push/devices/status"), other, Map.of("endpoint", phone), status().isOk())
+                .get("registered").asBoolean()).isFalse();
+        call(post("/api/push/devices/test"), other, Map.of("endpoint", phone), status().isNotFound());
+        call(post("/api/push/devices/remove"), other, Map.of("endpoint", phone), status().isNoContent());
+
+        String questions = "/api/classrooms/" + classroomId + "/questions";
+        long first = call(post(questions), student, Map.of("title", "비밀 고민", "content", "x", "category", "CONCERN"),
+                status().isCreated()).get("id").asLong();
+        await().atMost(Duration.ofSeconds(5)).until(() -> push.to(phone).size() == 1);
+        PushMessage hidden = push.to(phone).get(0);
+        assertThat(hidden.body()).isEqualTo("새 질문이 올라왔어요.");
+        assertThat(hidden.url()).startsWith("/questions/" + first + "?n=");
+
+        // 답변은 학생에게 가는 알림이라 선생님 휴대폰으로 오지 않는다. 이름 표시를 켜면 내용이 보인다
+        call(post("/api/questions/" + first + "/answers"), teacher, Map.of("content", "힘내요"), status().isCreated());
+        call(put("/api/push/settings"), teacher, Map.of("questionOn", true, "submissionOn", false, "signupOn", false,
+                "showDetail", true), status().isOk());
+        call(post(questions), student, Map.of("title", "둘째", "content", "x"), status().isCreated());
+        await().atMost(Duration.ofSeconds(5)).until(() -> push.to(phone).size() == 2);
+        assertThat(push.to(phone).get(1).body()).contains("홍길동").contains("둘째");
+
+        // 숙제 제출: 끄면 오지 않고, 켜면 온다
+        LocalDateTime now = LocalDateTime.now(SEOUL).truncatedTo(ChronoUnit.SECONDS);
+        long homeworkId = call(post("/api/classrooms/" + classroomId + "/homeworks"), teacher, Map.of(
+                "title", "푸시 숙제", "maxPhotos", 3, "publishAt", now.minusHours(1).toString(),
+                "dueAt", now.plusDays(1).toString()), status().isCreated()).get("id").asLong();
+        submitPhoto(homeworkId, student);
+        call(put("/api/push/settings"), teacher, Map.of("questionOn", false, "submissionOn", true, "signupOn", false,
+                "showDetail", false), status().isOk());
+        call(post(questions), student, Map.of("title", "셋째", "content", "x"), status().isCreated());
+        Thread.sleep(500);
+        assertThat(push.to(phone)).hasSize(2);
+        submitPhoto(homeworkId, student);
+        await().atMost(Duration.ofSeconds(5)).until(() -> push.to(phone).size() == 3);
+        assertThat(push.to(phone).get(2).url()).startsWith("/submissions/");
+
+        // 기기에서 앱을 지우면 등록도 사라지고, 학생의 제출에는 영향이 없다
+        push.gone.add(phone);
+        submitPhoto(homeworkId, student);
+        await().atMost(Duration.ofSeconds(5)).until(() -> !call(post("/api/push/devices/status"), teacher,
+                Map.of("endpoint", phone), status().isOk()).get("registered").asBoolean());
+    }
+
+    private void submitPhoto(long homeworkId, Cookie student) throws Exception {
+        String submission = "/api/homeworks/" + homeworkId + "/submission";
+        String uploadUrl = call(post(submission + "/upload-urls"), student, Map.of("files",
+                List.of(Map.of("contentType", "image/jpeg", "sizeBytes", 1000))), status().isOk())
+                .get("uploads").get(0).get("uploadUrl").asText();
+        storage.simulateUpload(uploadUrl, 1000, "image/jpeg");
+        call(post(submission + "/complete"), student, null, status().isOk());
     }
 
     @Test

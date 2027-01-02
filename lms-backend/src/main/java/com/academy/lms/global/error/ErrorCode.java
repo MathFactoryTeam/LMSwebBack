@@ -31,6 +31,7 @@ public enum ErrorCode {
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요."),
     SERVER_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "접속이 많아 잠시 처리하지 못했습니다. 잠시 후 다시 시도해 주세요."),
     CHAT_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "챗봇 요청이 많습니다. 잠시 후 다시 시도해 주세요."),
+    PUSH_FAILED(HttpStatus.BAD_GATEWAY, "알림을 보내지 못했습니다. 알림을 껐다가 다시 켜 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 
     private final HttpStatus status;

@@ -70,6 +70,9 @@ app:
     region: ${AWS_REGION:ap-northeast-2}
     frontend-url: ${FRONTEND_URL:https://app.example.com}
     digest-cron: "0 */10 * * * *"
+  push:
+    # 선생님 휴대폰 알림. 서명 키는 서버가 처음에 만들어 DB(push_server_key)에 둔다
+    provider: webpush
   chat:
     provider: anthropic
     api-key: ${LLM_API_KEY:}

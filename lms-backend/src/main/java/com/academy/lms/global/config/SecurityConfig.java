@@ -61,6 +61,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/chat", "/api/chat/**").hasRole("STUDENT")
                         // 학생 상세와 선생님 메모: 학생은 자기 ID로도 들어올 수 없다
                         .requestMatchers("/api/students", "/api/students/**").hasRole("TEACHER")
+                        .requestMatchers("/api/push/**").hasRole("TEACHER")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(ex -> ex
